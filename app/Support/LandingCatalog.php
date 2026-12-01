@@ -311,6 +311,45 @@ class LandingCatalog
     }
 
     /**
+     * Find a single course from the catalog by its slug ID.
+     *
+     * @return array<string, mixed>|null
+     */
+    public static function findCourse(string $courseId): ?array
+    {
+        foreach (self::courses() as $course) {
+            if ($course['id'] === $courseId) {
+                return $course;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Find multiple catalog courses matching the given list of IDs, preserving order.
+     *
+     * @param  array<int, string>  $courseIds
+     * @return array<int, array<string, mixed>>
+     */
+    public static function coursesByIds(array $courseIds): array
+    {
+        $byId = [];
+        foreach (self::courses() as $course) {
+            $byId[$course['id']] = $course;
+        }
+
+        $matched = [];
+        foreach (array_values(array_unique($courseIds)) as $id) {
+            if (isset($byId[$id])) {
+                $matched[] = $byId[$id];
+            }
+        }
+
+        return $matched;
+    }
+
+    /**
      * Get testimonial entries for the learner stories section.
      *
      * @return array<int, array{name: string, role: string, track: string, trackLabel: string, quote: string, metric: string, initials: string, avatarBg: string}>

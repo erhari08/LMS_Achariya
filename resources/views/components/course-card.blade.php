@@ -1,4 +1,4 @@
-@props(['course'])
+@props(['course', 'enrolled' => false])
 
 @php
     $badgeClasses = match ($course['badgeTone']) {
@@ -26,9 +26,16 @@
         <div class="pointer-events-none absolute -right-6 -bottom-6 h-32 w-32 rounded-full bg-white/10 blur-xl"></div>
 
         <div class="relative z-10 flex items-start justify-between gap-2">
-            <span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide {{ $badgeClasses }}">
-                {{ $course['badge'] }}
-            </span>
+            <div class="flex flex-wrap items-center gap-1.5">
+                <span class="inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tracking-wide {{ $badgeClasses }}">
+                    {{ $course['badge'] }}
+                </span>
+                @if ($enrolled)
+                    <span class="inline-flex items-center rounded-full bg-emerald-500 px-2.5 py-0.5 text-[11px] font-bold text-white shadow-xs">
+                        Enrolled
+                    </span>
+                @endif
+            </div>
 
             <button
                 type="button"
@@ -138,22 +145,47 @@
                 </div>
             </div>
 
-            <div class="mt-3 grid grid-cols-2 gap-2">
+            @if ($enrolled)
+                <div class="mt-3 grid grid-cols-2 gap-2">
+                    <button
+                        type="button"
+                        data-preview-course="{{ $course['id'] }}"
+                        class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
+                    >
+                        Syllabus
+                    </button>
+                    <a
+                        href="{{ route('home') }}#my-courses"
+                        class="rounded-xl bg-emerald-600 px-3 py-2 text-center text-xs font-semibold text-white transition hover:bg-emerald-700"
+                    >
+                        Go to Course &rarr;
+                    </a>
+                </div>
+            @else
+                <div class="mt-3 grid grid-cols-2 gap-2">
+                    <button
+                        type="button"
+                        data-preview-course="{{ $course['id'] }}"
+                        class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
+                    >
+                        Quick Preview
+                    </button>
+                    <button
+                        type="button"
+                        data-cart-toggle="{{ $course['id'] }}"
+                        class="rounded-xl bg-brand-700 px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-800"
+                    >
+                        Add to Bag
+                    </button>
+                </div>
                 <button
                     type="button"
-                    data-preview-course="{{ $course['id'] }}"
-                    class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700"
+                    data-buy-now="{{ $course['id'] }}"
+                    class="mt-2 w-full rounded-xl border border-brand-200 bg-brand-50/70 px-3 py-2 text-xs font-bold text-brand-800 transition hover:bg-brand-700 hover:text-white"
                 >
-                    Quick Preview
+                    Pay Now or Redeem Coupon &rarr;
                 </button>
-                <button
-                    type="button"
-                    data-cart-toggle="{{ $course['id'] }}"
-                    class="rounded-xl bg-brand-700 px-3 py-2 text-xs font-semibold text-white transition hover:bg-brand-800"
-                >
-                    Add to Bag
-                </button>
-            </div>
+            @endif
         </div>
     </div>
 </article>

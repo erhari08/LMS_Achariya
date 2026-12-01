@@ -2,7 +2,13 @@
 
 namespace App\Providers;
 
+use App\Models\User;
+use App\Services\LessonStreamService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\ServiceProvider;
+use ProtoneMedia\LaravelFFMpeg\Http\HlsPresentation;
+use ProtoneMedia\LaravelFFMpeg\Support\Hls;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -19,6 +25,13 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        Gate::define('upload-videos', fn (User $user): bool => $user->isAdmin());
+        Gate::define('manage-users', fn (User $user): bool => $user->isAdmin());
+
+        Hls::define(
+            'lesson-stream',
+            resolve: fn (string $slug, LessonStreamService $streams): HlsPresentation => $streams->loadPresentation($slug),
+            authorize: fn (Request $request): bool => $request->user() !== null,
+        );
     }
 }

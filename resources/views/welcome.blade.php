@@ -5,12 +5,29 @@
     $courses = \App\Support\LandingCatalog::courses();
     $testimonials = \App\Support\LandingCatalog::testimonials();
     $faqs = \App\Support\LandingCatalog::faqs();
+    $enrolledCourseIds = $enrolledCourseIds ?? [];
+    $landingConfig = [
+        'authenticated' => auth()->check(),
+        'userName' => auth()->user()?->name,
+        'userEmail' => auth()->user()?->email,
+        'enrolledCourseIds' => array_values($enrolledCourseIds),
+        'routes' => [
+            'validateCoupon' => route('coupons.validate'),
+            'redeemCoupon' => route('coupons.redeem'),
+            'checkoutShow' => route('checkout.show'),
+            'checkoutProcess' => route('checkout.process'),
+            'home' => route('home'),
+            'login' => route('login'),
+            'register' => route('register'),
+        ],
+    ];
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="csrf-token" content="{{ csrf_token() }}">
         <title>{{ $brandName }} — Interactive Visual &amp; Career LMS Platform</title>
 
         <link rel="preconnect" href="https://fonts.bunny.net">
@@ -47,6 +64,7 @@
             @include('landing.partials.catalog', [
                 'categories' => $categories,
                 'courses' => $courses,
+                'enrolledCourseIds' => $enrolledCourseIds,
             ])
 
             @include('landing.partials.learning-path')
@@ -58,8 +76,11 @@
             ])
         </main>
 
-        @include('landing.partials.modals')
+        @include('landing.partials.modals', [
+            'courses' => $courses,
+        ])
 
         <script type="application/json" id="lms-catalog-data">@json($courses)</script>
+        <script type="application/json" id="lms-landing-config">@json($landingConfig)</script>
     </body>
 </html>

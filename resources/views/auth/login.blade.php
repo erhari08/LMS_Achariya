@@ -65,6 +65,8 @@
                             </div>
                         </div>
                     </form>
+
+                    @include('auth.partials.social-buttons')
                 </div>
             </div>
         </div>
