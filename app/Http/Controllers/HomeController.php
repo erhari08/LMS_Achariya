@@ -39,6 +39,7 @@ class HomeController extends Controller
 
         $enrolledTracks = [];
         $enrolledCourseIds = [];
+        $enrolledVideoSlugs = [];
 
         foreach ($enrollments as $enrollment) {
             $course = LandingCatalog::findCourse($enrollment->course_id, includeDrafts: true);
@@ -50,6 +51,15 @@ class HomeController extends Controller
             $firstModule = $course['curriculum'][0]['title'] ?? 'Module 1: Interactive Foundations';
             $courseVideoSlug = $course['videoSlug'] ?? null;
 
+            if (is_string($courseVideoSlug) && $courseVideoSlug !== '') {
+                $enrolledVideoSlugs[] = $courseVideoSlug;
+            }
+            foreach ($course['videoSlugs'] ?? [] as $slugItem) {
+                if (is_string($slugItem) && $slugItem !== '') {
+                    $enrolledVideoSlugs[] = $slugItem;
+                }
+            }
+
             $enrolledTracks[] = [
                 'enrollment' => $enrollment,
                 'course' => $course,
@@ -60,6 +70,14 @@ class HomeController extends Controller
                     : $firstModule,
                 'streamSlug' => $courseVideoSlug ?: $defaultSlug,
             ];
+        }
+
+        if (! $isAdmin) {
+            $enrolledVideoSlugs = array_values(array_unique($enrolledVideoSlugs));
+            $playableLessons = array_values(array_filter(
+                $playableLessons,
+                static fn (array $lesson): bool => in_array($lesson['slug'], $enrolledVideoSlugs, true),
+            ));
         }
 
         $recommendedCourses = array_values(array_filter(

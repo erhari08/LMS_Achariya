@@ -312,8 +312,8 @@
 
         <form action="{{ route('coupons.redeem') }}" method="POST" class="grid grid-cols-1 gap-3 sm:grid-cols-12 lg:col-span-7">
             @csrf
-            <div class="sm:col-span-4">
-                <label for="dash-coupon-code" class="block text-[11px] font-bold tracking-wider text-slate-500 uppercase">Coupon Code</label>
+            <div class="sm:col-span-8">
+                <label for="dash-coupon-code" class="block text-[11px] font-bold tracking-wider text-slate-500 uppercase">Coupon / Redeem Code</label>
                 <input
                     id="dash-coupon-code"
                     name="coupon_code"
@@ -325,22 +325,7 @@
                 />
             </div>
 
-            <div class="sm:col-span-5">
-                <label for="dash-coupon-course" class="block text-[11px] font-bold tracking-wider text-slate-500 uppercase">Target Course</label>
-                <select
-                    id="dash-coupon-course"
-                    name="course_id"
-                    class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-800 focus:border-brand-500 focus:outline-none"
-                >
-                    @foreach ($allCatalogCourses as $catalogCourse)
-                        <option value="{{ $catalogCourse['id'] }}" {{ old('course_id') === $catalogCourse['id'] ? 'selected' : '' }}>
-                            {{ $catalogCourse['title'] }}
-                        </option>
-                    @endforeach
-                </select>
-            </div>
-
-            <div class="flex items-end sm:col-span-3">
+            <div class="flex items-end sm:col-span-4">
                 <button type="submit" class="w-full rounded-xl bg-brand-700 px-4 py-2.5 text-xs font-extrabold text-white transition hover:bg-brand-800">
                     Redeem &amp; Enroll
                 </button>
@@ -634,13 +619,14 @@
                     </table>
                 </div>
             @else
-                <p class="mt-4 text-xs text-slate-500">No lesson videos have been published by an administrator yet.</p>
+                <p class="mt-4 text-xs text-slate-500">No lesson videos unlocked yet. Purchase a course or redeem a coupon to watch its videos.</p>
             @endif
         </div>
     @endcan
 </section>
 
-{{-- 5. Recommended Next Tracks --}}
+@if ($user->isAdmin())
+{{-- 5. Recommended Next Tracks (Admin Preview) --}}
 <section id="recommended-tracks" class="mt-12">
     <div class="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs">
         <div class="flex items-center justify-between">
@@ -669,6 +655,7 @@
         </div>
     </div>
 </section>
+@endif
 
 {{-- 6. Recent Orders & Coupon Redemptions --}}
 @if ($recentOrders->isNotEmpty())

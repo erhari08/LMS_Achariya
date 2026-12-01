@@ -194,4 +194,11 @@ test('guest pays for a course bundle on landing page, gets a redeem code, and st
         ->assertSessionHasErrors('coupon_code');
 
     expect($otherStudent->isEnrolledIn($courseOne->slug))->toBeFalse();
+
+    // Unpurchased student home page does NOT show unpurchased courses or Recommended Next Tracks
+    $this->actingAs($otherStudent)
+        ->get(route('home'))
+        ->assertOk()
+        ->assertDontSee('Laravel 13 Mastery')
+        ->assertDontSee('Recommended Next Tracks');
 });
