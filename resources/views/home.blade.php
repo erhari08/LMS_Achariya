@@ -91,21 +91,35 @@
 
                 @can('manage-users')
                     <a
+                        href="{{ route('admin.courses.index') }}"
+                        class="inline-flex items-center gap-2 rounded-xl border border-sky-300/40 bg-sky-400/15 px-4 py-2.5 text-xs font-bold text-sky-200 transition hover:bg-sky-400/25"
+                    >
+                        Courses &amp; Bundles &rarr;
+                    </a>
+                    <a
                         href="{{ route('admin.users.index') }}"
                         class="inline-flex items-center gap-2 rounded-xl border border-amber-300/40 bg-amber-400/15 px-4 py-2.5 text-xs font-bold text-amber-200 transition hover:bg-amber-400/25"
                     >
                         Manage Users &rarr;
                     </a>
+                    <a
+                        href="{{ route('admin.coupons.index') }}"
+                        class="inline-flex items-center gap-2 rounded-xl border border-emerald-300/40 bg-emerald-400/15 px-4 py-2.5 text-xs font-bold text-emerald-200 transition hover:bg-emerald-400/25"
+                    >
+                        Coupons &amp; Payments &rarr;
+                    </a>
                 @endcan
             </div>
         </div>
 
-        {{-- 4 KPI Cards --}}
+        {{-- KPI Cards --}}
         <div class="grid grid-cols-2 gap-3 lg:col-span-5">
             <div class="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-xs">
-                <p class="text-[11px] font-semibold text-indigo-200 uppercase">Active Tracks</p>
+                <p class="text-[11px] font-semibold text-indigo-200 uppercase">Enrolled Courses</p>
                 <p class="mt-1 text-2xl font-extrabold text-white">{{ count($enrolledTracks) }}</p>
-                <p class="mt-0.5 text-[11px] text-emerald-300">1 completed</p>
+                <p class="mt-0.5 text-[11px] text-emerald-300">
+                    {{ collect($enrolledTracks)->where('progress', '>=', 100)->count() }} completed
+                </p>
             </div>
             <div class="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-xs">
                 @can('upload-videos')
@@ -118,16 +132,18 @@
                     <p class="mt-0.5 text-[11px] text-indigo-100">View-only streaming</p>
                 @endcan
             </div>
-            <div class="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-xs">
-                <p class="text-[11px] font-semibold text-indigo-200 uppercase">Daily Streak</p>
-                <p class="mt-1 text-2xl font-extrabold text-emerald-300">12 Days</p>
-                <p class="mt-0.5 text-[11px] text-indigo-100">Top 8% cohort</p>
-            </div>
-            <div class="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-xs">
-                <p class="text-[11px] font-semibold text-indigo-200 uppercase">Avg Quiz Score</p>
-                <p class="mt-1 text-2xl font-extrabold text-white">92%</p>
-                <p class="mt-0.5 text-[11px] text-sky-300">+6% this week</p>
-            </div>
+            @if ($user->isAdmin())
+                <div class="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-xs">
+                    <p class="text-[11px] font-semibold text-indigo-200 uppercase">Source Videos</p>
+                    <p class="mt-1 text-2xl font-extrabold text-emerald-300">{{ $sourceCount }}</p>
+                    <p class="mt-0.5 text-[11px] text-indigo-100">Private disk</p>
+                </div>
+                <div class="rounded-2xl border border-white/15 bg-white/10 p-4 backdrop-blur-xs">
+                    <p class="text-[11px] font-semibold text-indigo-200 uppercase">Orders</p>
+                    <p class="mt-1 text-2xl font-extrabold text-white">{{ $recentOrders->count() }}</p>
+                    <p class="mt-0.5 text-[11px] text-sky-300">Your receipts</p>
+                </div>
+            @endif
         </div>
     </div>
 </section>
@@ -281,12 +297,64 @@
     </div>
 </section>
 
+{{-- 2.5 Redeem Course Coupon Into Student Login --}}
+<section id="redeem-coupon-card" class="mt-10 rounded-3xl border border-brand-200 bg-white p-6 shadow-2xs sm:p-7">
+    <div class="grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
+        <div class="lg:col-span-5">
+            <span class="inline-flex rounded-full bg-amber-100 px-3 py-1 text-[11px] font-bold tracking-wider text-amber-800 uppercase">
+                Redeem Code
+            </span>
+            <h2 class="mt-2 text-xl font-extrabold text-slate-900">Redeem a Course Coupon</h2>
+            <p class="mt-1 text-xs leading-relaxed text-slate-600">
+                Enter your 100% access voucher (like <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-bold text-brand-700">FREEFULLSTACK</code>, <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-bold text-brand-700">PHYSICS100</code>, or <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-bold text-brand-700">FREEALL</code>) to unlock and enroll the course directly under your account. Discount codes (like <code class="rounded bg-slate-100 px-1.5 py-0.5 font-mono font-bold text-brand-700">LEARN20</code>) take you straight to discounted checkout.
+            </p>
+        </div>
+
+        <form action="{{ route('coupons.redeem') }}" method="POST" class="grid grid-cols-1 gap-3 sm:grid-cols-12 lg:col-span-7">
+            @csrf
+            <div class="sm:col-span-4">
+                <label for="dash-coupon-code" class="block text-[11px] font-bold tracking-wider text-slate-500 uppercase">Coupon Code</label>
+                <input
+                    id="dash-coupon-code"
+                    name="coupon_code"
+                    type="text"
+                    value="{{ old('coupon_code', $prefillRedeemCode ?? '') }}"
+                    required
+                    placeholder="e.g. EDU-XXXX-XXXX"
+                    class="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 font-mono text-xs font-bold text-slate-900 uppercase focus:border-brand-500 focus:bg-white focus:outline-none"
+                />
+            </div>
+
+            <div class="sm:col-span-5">
+                <label for="dash-coupon-course" class="block text-[11px] font-bold tracking-wider text-slate-500 uppercase">Target Course</label>
+                <select
+                    id="dash-coupon-course"
+                    name="course_id"
+                    class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-800 focus:border-brand-500 focus:outline-none"
+                >
+                    @foreach ($allCatalogCourses as $catalogCourse)
+                        <option value="{{ $catalogCourse['id'] }}" {{ old('course_id') === $catalogCourse['id'] ? 'selected' : '' }}>
+                            {{ $catalogCourse['title'] }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="flex items-end sm:col-span-3">
+                <button type="submit" class="w-full rounded-xl bg-brand-700 px-4 py-2.5 text-xs font-extrabold text-white transition hover:bg-brand-800">
+                    Redeem &amp; Enroll
+                </button>
+            </div>
+        </form>
+    </div>
+</section>
+
 {{-- 3. My Enrolled Courses --}}
-<section id="my-courses" class="mt-12">
+<section id="my-courses" class="mt-10">
     <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
             <h2 class="text-2xl font-extrabold tracking-tight text-slate-900">My Enrolled Courses</h2>
-            <p class="mt-1 text-xs text-slate-500">Continue your structured Udemy &amp; visual STEM tracks.</p>
+            <p class="mt-1 text-xs text-slate-500">Courses unlocked via coupon redemption or landing-page payment under {{ $user->email }}.</p>
         </div>
 
         <div class="flex flex-wrap gap-2" role="group" aria-label="Filter enrolled courses">
@@ -302,52 +370,81 @@
         </div>
     </div>
 
-    <div id="enrolled-courses-grid" class="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        @foreach ($enrolledTracks as $item)
-            @php
-                $course = $item['course'];
-                $isCompleted = $item['progress'] >= 100;
-            @endphp
-            <article
-                data-enroll-card
-                data-status="{{ $isCompleted ? 'completed' : 'in-progress' }}"
-                data-title="{{ strtolower($course['title'] . ' ' . $course['instructor']) }}"
-                class="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs transition hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-lg"
-            >
-                <div class="bg-gradient-to-br {{ $course['gradient'] }} p-4 text-white">
-                    <div class="flex items-center justify-between text-[11px] font-bold">
-                        <span class="rounded-full bg-white/20 px-2.5 py-0.5">{{ $course['categoryLabel'] }}</span>
-                        <span>{{ $item['progress'] }}%</span>
-                    </div>
-                    <h3 class="mt-3 line-clamp-2 text-sm font-extrabold leading-snug">{{ $course['title'] }}</h3>
-                </div>
-
-                <div class="flex flex-1 flex-col p-4">
-                    <p class="text-[11px] font-semibold text-slate-500">Instructor: {{ $course['instructor'] }}</p>
-
-                    <div class="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-100">
-                        <div
-                            class="h-full rounded-full {{ $isCompleted ? 'bg-emerald-500' : 'bg-brand-600' }}"
-                            style="width: {{ $item['progress'] }}%;"
-                        ></div>
+    @if (count($enrolledTracks) > 0)
+        <div id="enrolled-courses-grid" class="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            @foreach ($enrolledTracks as $item)
+                @php
+                    $course = $item['course'];
+                    $enrollment = $item['enrollment'];
+                    $isCompleted = $item['progress'] >= 100;
+                @endphp
+                <article
+                    data-enroll-card
+                    data-status="{{ $isCompleted ? 'completed' : 'in-progress' }}"
+                    data-title="{{ strtolower($course['title'] . ' ' . $course['instructor']) }}"
+                    class="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xs transition hover:-translate-y-0.5 hover:border-brand-300 hover:shadow-lg"
+                >
+                    <div class="bg-gradient-to-br {{ $course['gradient'] }} p-4 text-white">
+                        <div class="flex items-center justify-between gap-2 text-[11px] font-bold">
+                            <span class="rounded-full bg-white/20 px-2.5 py-0.5">{{ $course['categoryLabel'] }}</span>
+                            <span>{{ $item['progress'] }}%</span>
+                        </div>
+                        <h3 class="mt-3 line-clamp-2 text-sm font-extrabold leading-snug">{{ $course['title'] }}</h3>
                     </div>
 
-                    <p class="mt-2 text-[11px] text-slate-600">
-                        <strong class="text-slate-800">Next:</strong> {{ $item['nextLesson'] }}
-                    </p>
+                    <div class="flex flex-1 flex-col p-4">
+                        <div class="flex items-center justify-between gap-2">
+                            <p class="text-[11px] font-semibold text-slate-500">{{ $course['instructor'] }}</p>
+                            @if ($enrollment->source === 'coupon')
+                                <span class="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+                                    Coupon{{ $enrollment->coupon ? ': '.$enrollment->coupon->code : '' }}
+                                </span>
+                            @else
+                                <span class="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                                    Paid
+                                </span>
+                            @endif
+                        </div>
 
-                    <div class="mt-auto pt-4">
-                        <a
-                            href="{{ route('lessons.watch', ['slug' => $item['streamSlug']]) }}"
-                            class="block w-full rounded-xl {{ $isCompleted ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100' : 'bg-brand-700 text-white hover:bg-brand-800' }} px-3 py-2 text-center text-xs font-bold transition"
-                        >
-                            {{ $isCompleted ? 'Review Stream' : 'Resume HLS Lesson' }}
-                        </a>
+                        <div class="mt-3 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                            <div
+                                class="h-full rounded-full {{ $isCompleted ? 'bg-emerald-500' : 'bg-brand-600' }}"
+                                style="width: {{ $item['progress'] }}%;"
+                            ></div>
+                        </div>
+
+                        <p class="mt-2 text-[11px] text-slate-600">
+                            <strong class="text-slate-800">Next:</strong> {{ $item['nextLesson'] }}
+                        </p>
+
+                        <div class="mt-auto pt-4">
+                            <a
+                                href="{{ route('lessons.watch', ['slug' => $item['streamSlug']]) }}"
+                                class="block w-full rounded-xl {{ $isCompleted ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100' : 'bg-brand-700 text-white hover:bg-brand-800' }} px-3 py-2 text-center text-xs font-bold transition"
+                            >
+                                {{ $isCompleted ? 'Review Stream' : 'Resume HLS Lesson' }}
+                            </a>
+                        </div>
                     </div>
-                </div>
-            </article>
-        @endforeach
-    </div>
+                </article>
+            @endforeach
+        </div>
+    @else
+        <div class="mt-5 rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center">
+            <h3 class="text-base font-extrabold text-slate-900">No enrolled courses in your account yet</h3>
+            <p class="mx-auto mt-1 max-w-lg text-xs text-slate-500">
+                Redeem a coupon code in the panel above or choose a course with Card, UPI, NetBanking, or Wallet payment on the landing page.
+            </p>
+            <div class="mt-4 flex flex-wrap justify-center gap-3">
+                <a href="{{ url('/') }}#course-catalog" class="rounded-xl bg-brand-700 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-brand-800">
+                    Browse Courses &amp; Payment Options &rarr;
+                </a>
+                <a href="{{ route('checkout.show') }}" class="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-700 transition hover:border-brand-300">
+                    Go to Checkout
+                </a>
+            </div>
+        </div>
+    @endif
 </section>
 
 {{-- 4. Video Library (Admin Upload/Transcode vs Student View-Only) --}}
@@ -543,44 +640,86 @@
     @endcan
 </section>
 
-{{-- 5. Daily Practice & Recommended Tracks --}}
-<section id="practice-doubts" class="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-12">
-    <div class="rounded-3xl border border-slate-200 bg-slate-950 p-6 text-white shadow-xl lg:col-span-5">
-        <span class="rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-300 uppercase">Daily XP Check (+25 XP)</span>
-        <h3 class="mt-3 text-lg font-extrabold">Quick Concept Recall</h3>
-        <p class="mt-1.5 text-xs leading-relaxed text-slate-300">
-            Why does adaptive HLS split a lesson into small `.ts` segments behind a `master.m3u8` playlist?
-        </p>
-
-        <div id="dash-quiz-options" class="mt-4 flex flex-col gap-2">
-            <button type="button" data-dash-quiz="true" class="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-left text-xs font-semibold text-white transition hover:bg-white/10">
-                To switch seamlessly between 480p and 720p based on learner bandwidth
-            </button>
-            <button type="button" data-dash-quiz="false" class="rounded-xl border border-white/15 bg-white/5 px-3.5 py-2.5 text-left text-xs font-semibold text-white transition hover:bg-white/10">
-                To permanently delete the audio track during playback
-            </button>
-        </div>
-        <p id="dash-quiz-feedback" class="mt-3 hidden text-xs font-semibold"></p>
-    </div>
-
-    <div class="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs lg:col-span-7">
+{{-- 5. Recommended Next Tracks --}}
+<section id="recommended-tracks" class="mt-12">
+    <div class="rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs">
         <div class="flex items-center justify-between">
             <h3 class="text-lg font-extrabold text-slate-900">Recommended Next Tracks</h3>
             <a href="{{ url('/') }}#course-catalog" class="text-xs font-bold text-brand-700 hover:underline">View full catalog &rarr;</a>
         </div>
 
-        <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            @foreach ($recommendedCourses as $rec)
+        <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            @forelse ($recommendedCourses as $rec)
                 <div class="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-[#F8F7FC] p-3.5 transition hover:border-brand-300">
                     <div>
                         <p class="text-[10px] font-bold tracking-wider text-brand-700 uppercase">{{ $rec['categoryLabel'] }}</p>
                         <p class="mt-0.5 line-clamp-1 text-xs font-bold text-slate-900">{{ $rec['title'] }}</p>
                         <p class="mt-0.5 text-[11px] text-slate-500">{{ $rec['duration'] }} &bull; ★ {{ number_format($rec['rating'], 1) }}</p>
                     </div>
-                    <span class="shrink-0 rounded-lg bg-white px-2.5 py-1 text-xs font-extrabold text-slate-900 shadow-2xs">${{ $rec['price'] }}</span>
+                    <a
+                        href="{{ route('checkout.show', ['courses' => $rec['id']]) }}"
+                        class="shrink-0 rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-extrabold text-white shadow-2xs transition hover:bg-brand-800"
+                    >
+                        ${{ $rec['price'] }} &rarr;
+                    </a>
                 </div>
-            @endforeach
+            @empty
+                <p class="col-span-4 text-xs text-slate-500">You have enrolled in every course in the catalog!</p>
+            @endforelse
         </div>
     </div>
 </section>
+
+{{-- 6. Recent Orders & Coupon Redemptions --}}
+@if ($recentOrders->isNotEmpty())
+    <section id="order-history" class="mt-10 rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h3 class="text-lg font-extrabold text-slate-900">Your Enrollment &amp; Payment Receipts</h3>
+                <p class="text-xs text-slate-500">Orders and redeemed coupons linked to {{ $user->email }}.</p>
+            </div>
+        </div>
+
+        <div class="mt-4 overflow-x-auto">
+            <table class="w-full text-left text-xs">
+                <thead>
+                    <tr class="border-b border-slate-200 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
+                        <th class="py-2.5 pr-3">Order #</th>
+                        <th class="py-2.5 px-3">Payment / Method</th>
+                        <th class="py-2.5 px-3">Coupon</th>
+                        <th class="py-2.5 px-3">Amount Paid</th>
+                        <th class="py-2.5 pl-3 text-right">Date</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @foreach ($recentOrders as $order)
+                        <tr>
+                            <td class="py-2.5 pr-3 font-mono font-bold text-slate-900">{{ $order->order_number }}</td>
+                            <td class="py-2.5 px-3 text-slate-700">{{ $order->methodLabel() }}</td>
+                            <td class="py-2.5 px-3">
+                                @if ($order->coupon_code)
+                                    <span class="rounded-md bg-amber-100 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-900">{{ $order->coupon_code }}</span>
+                                @else
+                                    <span class="text-slate-400">—</span>
+                                @endif
+                            </td>
+                            <td class="py-2.5 px-3 font-bold text-slate-900">
+                                {{ $order->total_amount <= 0 ? 'Free ($0.00)' : '$'.number_format($order->total_amount, 2) }}
+                            </td>
+                            <td class="py-2.5 pl-3 text-right text-slate-500">{{ $order->paid_at?->format('M d, Y H:i') ?? '—' }}</td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    </section>
+@endif
+
+@if (session('clear_cart'))
+    @push('scripts')
+    <script>
+        try { localStorage.removeItem('edupulse_cart'); } catch {}
+    </script>
+    @endpush
+@endif
 @endsection

@@ -2,6 +2,10 @@
 
 namespace App\Support;
 
+use App\Models\Course;
+use App\Models\CourseBundle;
+use Illuminate\Support\Facades\Schema;
+
 class LandingCatalog
 {
     /**
@@ -11,44 +15,93 @@ class LandingCatalog
      */
     public static function categories(): array
     {
+        $courses = self::publishedCourses();
+        $counts = [];
+        foreach ($courses as $course) {
+            $cat = $course['category'];
+            $counts[$cat] = ($counts[$cat] ?? 0) + 1;
+        }
+
         return [
-            ['id' => 'all', 'label' => 'All Courses', 'count' => 8, 'icon' => 'sparkles'],
-            ['id' => 'web-ai', 'label' => 'Web & AI Engineering', 'count' => 3, 'icon' => 'code'],
-            ['id' => 'k12-stem', 'label' => 'K-12 & Exam Prep', 'count' => 2, 'icon' => 'atom'],
-            ['id' => 'data-science', 'label' => 'Data & Analytics', 'count' => 2, 'icon' => 'chart'],
-            ['id' => 'design-product', 'label' => 'UI/UX & Product', 'count' => 1, 'icon' => 'layers'],
+            ['id' => 'all', 'label' => 'All Courses', 'count' => count($courses), 'icon' => 'sparkles'],
+            ['id' => 'web-ai', 'label' => 'Web & AI Engineering', 'count' => $counts['web-ai'] ?? 0, 'icon' => 'code'],
+            ['id' => 'k12-stem', 'label' => 'K-12 & Exam Prep', 'count' => $counts['k12-stem'] ?? 0, 'icon' => 'atom'],
+            ['id' => 'data-science', 'label' => 'Data & Analytics', 'count' => $counts['data-science'] ?? 0, 'icon' => 'chart'],
+            ['id' => 'design-product', 'label' => 'UI/UX & Product', 'count' => $counts['design-product'] ?? 0, 'icon' => 'layers'],
         ];
+    }
+
+    /**
+     * Get published catalog courses from the database, falling back to default catalog entries if none are seeded.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function publishedCourses(): array
+    {
+        if (Schema::hasTable('courses') && Course::query()->exists()) {
+            return Course::query()
+                ->where('is_published', true)
+                ->orderBy('id')
+                ->get()
+                ->map(static fn (Course $course): array => $course->toCatalogArray())
+                ->all();
+        }
+
+        return self::defaultCourses();
+    }
+
+    /**
+     * Get published course bundles enriched with their included course details.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function publishedBundles(): array
+    {
+        if (! Schema::hasTable('course_bundles')) {
+            return [];
+        }
+
+        return CourseBundle::query()
+            ->where('is_published', true)
+            ->orderBy('id')
+            ->get()
+            ->map(static function (CourseBundle $bundle): array {
+                $courses = self::coursesByIds($bundle->course_ids ?? []);
+                $regularTotal = array_sum(array_column($courses, 'price'));
+
+                return [
+                    'id' => $bundle->id,
+                    'slug' => $bundle->slug,
+                    'title' => $bundle->title,
+                    'subtitle' => $bundle->subtitle,
+                    'badge' => $bundle->badge,
+                    'courseIds' => array_column($courses, 'id'),
+                    'courses' => $courses,
+                    'bundlePrice' => $bundle->bundle_price,
+                    'originalPrice' => max($bundle->original_price, $regularTotal),
+                ];
+            })
+            ->filter(static fn (array $bundle): bool => count($bundle['courses']) > 0)
+            ->values()
+            ->all();
     }
 
     /**
      * Get the catalog courses used by the landing page grid, search, and modals.
      *
-     * @return array<int, array{
-     *     id: string,
-     *     title: string,
-     *     subtitle: string,
-     *     category: string,
-     *     categoryLabel: string,
-     *     level: string,
-     *     instructor: string,
-     *     instructorRole: string,
-     *     rating: float,
-     *     reviews: int,
-     *     students: string,
-     *     duration: string,
-     *     lessons: int,
-     *     price: int,
-     *     originalPrice: int,
-     *     badge: string,
-     *     badgeTone: string,
-     *     gradient: string,
-     *     accent: string,
-     *     illustration: string,
-     *     outcomes: array<int, string>,
-     *     curriculum: array<int, array{title: string, meta: string}>
-     * }>
+     * @return array<int, array<string, mixed>>
      */
     public static function courses(): array
+    {
+        return self::publishedCourses();
+    }
+
+    /**
+     * Get the default built-in catalog course definitions for seeding and fallback.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public static function defaultCourses(): array
     {
         return [
             [
@@ -315,9 +368,24 @@ class LandingCatalog
      *
      * @return array<string, mixed>|null
      */
-    public static function findCourse(string $courseId): ?array
+    public static function findCourse(string $courseId, bool $includeDrafts = false): ?array
     {
-        foreach (self::courses() as $course) {
+        if (Schema::hasTable('courses')) {
+            $query = Course::query()->where('slug', $courseId);
+            if (! $includeDrafts) {
+                $query->where('is_published', true);
+            }
+            $dbCourse = $query->first();
+            if ($dbCourse !== null) {
+                return $dbCourse->toCatalogArray();
+            }
+
+            if (Course::query()->where('slug', $courseId)->exists()) {
+                return null;
+            }
+        }
+
+        foreach (self::defaultCourses() as $course) {
             if ($course['id'] === $courseId) {
                 return $course;
             }
@@ -332,17 +400,12 @@ class LandingCatalog
      * @param  array<int, string>  $courseIds
      * @return array<int, array<string, mixed>>
      */
-    public static function coursesByIds(array $courseIds): array
+    public static function coursesByIds(array $courseIds, bool $includeDrafts = false): array
     {
-        $byId = [];
-        foreach (self::courses() as $course) {
-            $byId[$course['id']] = $course;
-        }
-
         $matched = [];
         foreach (array_values(array_unique($courseIds)) as $id) {
-            if (isset($byId[$id])) {
-                $matched[] = $byId[$id];
+            if ($course = self::findCourse((string) $id, $includeDrafts)) {
+                $matched[] = $course;
             }
         }
 

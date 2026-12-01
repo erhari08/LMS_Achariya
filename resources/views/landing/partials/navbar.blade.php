@@ -110,6 +110,9 @@
             <a href="#interactive-lab" class="hidden rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:text-brand-700 xl:inline-flex">
                 60s Demo Lab
             </a>
+            <a href="#redeem-coupon" class="hidden rounded-xl px-3 py-2 text-sm font-semibold text-brand-700 transition hover:bg-brand-50 lg:inline-flex">
+                Redeem Code
+            </a>
             <a href="#learning-path" class="hidden rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:text-brand-700 xl:inline-flex">
                 Study Planner
             </a>
@@ -179,6 +182,7 @@
                 class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm focus:border-brand-500 focus:outline-none"
             />
             <a href="#interactive-lab" class="rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-700 hover:bg-brand-50">60-Second Interactive Lab</a>
+            <a href="#redeem-coupon" class="rounded-lg px-2 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">Redeem Coupon Code</a>
             <a href="#course-catalog" class="rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-700 hover:bg-brand-50">Explore Courses</a>
             <a href="#learning-path" class="rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-700 hover:bg-brand-50">Study Path Planner</a>
             <div class="flex items-center gap-2 pt-2">

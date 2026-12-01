@@ -1,11 +1,13 @@
 <?php
 
 use App\Http\Controllers\Admin\CouponManagementController;
+use App\Http\Controllers\Admin\CourseManagementController;
 use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\SocialAuthController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\CouponRedemptionController;
 use App\Http\Controllers\HomeController;
+use App\Http\Controllers\LandingPurchaseController;
 use App\Http\Controllers\LessonStreamController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -16,6 +18,7 @@ Route::get('/', function () {
 
     return view('welcome', [
         'enrolledCourseIds' => $user ? $user->enrolledCourseIds() : [],
+        'bundles' => \App\Support\LandingCatalog::publishedBundles(),
     ]);
 });
 
@@ -23,11 +26,16 @@ Auth::routes();
 
 Route::get('/home', [HomeController::class, 'index'])->name('home');
 
+Route::post('/landing/purchase', [LandingPurchaseController::class, 'purchase'])->name('landing.purchase');
+Route::get('/purchase/receipt/{orderNumber}', [LandingPurchaseController::class, 'receipt'])->name('landing.receipt');
+Route::get('/redeem/intent', [LandingPurchaseController::class, 'redeemIntent'])->name('redeem.intent');
+
 Route::post('/coupons/validate', [CouponRedemptionController::class, 'validateCode'])->name('coupons.validate');
 Route::post('/coupons/redeem', [CouponRedemptionController::class, 'redeem'])
     ->middleware('auth')
     ->name('coupons.redeem');
 
+Route::get('/checkout/intent', [CheckoutController::class, 'intent'])->name('checkout.intent');
 Route::get('/checkout', [CheckoutController::class, 'show'])
     ->middleware('auth')
     ->name('checkout.show');
@@ -71,6 +79,17 @@ Route::prefix('admin')
         Route::post('/coupons', [CouponManagementController::class, 'store'])->name('coupons.store');
         Route::patch('/coupons/{coupon}/toggle', [CouponManagementController::class, 'toggle'])->name('coupons.toggle');
         Route::delete('/coupons/{coupon}', [CouponManagementController::class, 'destroy'])->name('coupons.destroy');
+
+        Route::get('/courses', [CourseManagementController::class, 'index'])->name('courses.index');
+        Route::post('/courses', [CourseManagementController::class, 'store'])->name('courses.store');
+        Route::get('/courses/{course}/edit', [CourseManagementController::class, 'edit'])->name('courses.edit');
+        Route::put('/courses/{course}', [CourseManagementController::class, 'update'])->name('courses.update');
+        Route::patch('/courses/{course}/publish', [CourseManagementController::class, 'togglePublish'])->name('courses.publish');
+        Route::delete('/courses/{course}', [CourseManagementController::class, 'destroy'])->name('courses.destroy');
+
+        Route::post('/bundles', [CourseManagementController::class, 'storeBundle'])->name('bundles.store');
+        Route::patch('/bundles/{bundle}/publish', [CourseManagementController::class, 'toggleBundlePublish'])->name('bundles.publish');
+        Route::delete('/bundles/{bundle}', [CourseManagementController::class, 'destroyBundle'])->name('bundles.destroy');
     });
 
 Hls::routes('/streams/lessons/{slug}', 'lessons.stream.hls', 'lesson-stream', ['web', 'auth']);

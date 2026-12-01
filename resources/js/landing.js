@@ -8,14 +8,22 @@ document.addEventListener('DOMContentLoaded', () => {
     const courses = JSON.parse(dataEl.textContent || '[]');
     const courseById = new Map(courses.map((c) => [c.id, c]));
 
+    const configEl = document.getElementById('lms-landing-config');
+    const landingConfig = configEl ? JSON.parse(configEl.textContent || '{}') : {};
+    const enrolledSet = new Set(Array.isArray(landingConfig.enrolledCourseIds) ? landingConfig.enrolledCourseIds : []);
+    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+
     const state = {
         category: 'all',
         level: 'all',
         sort: 'popular',
         search: '',
-        cart: readStorage('edupulse_cart', []),
+        cart: readStorage('edupulse_cart', []).filter((id) => courseById.has(id) && !enrolledSet.has(id)),
         wishlist: readStorage('edupulse_wishlist', []),
-        promoApplied: false,
+        appliedCoupon: null,
+        checkoutCourses: [],
+        checkoutCoupon: null,
+        checkoutPaymentMethod: 'card',
         xp: 120,
         solvedQuizzes: new Set(['initial']),
         activeLab: 'physics',
@@ -850,17 +858,63 @@ document.addEventListener('DOMContentLoaded', () => {
         updatePreviewBagButton();
     });
 
+    document.getElementById('preview-modal-buy-btn')?.addEventListener('click', () => {
+        if (!activePreviewCourseId) return;
+        previewModal?.classList.add('hidden');
+        previewModal?.classList.remove('flex');
+        openCheckoutModal([activePreviewCourseId], state.appliedCoupon?.code || '');
+    });
+
     document.getElementById('close-preview-modal')?.addEventListener('click', () => {
         previewModal?.classList.add('hidden');
         previewModal?.classList.remove('flex');
     });
 
+    document.querySelectorAll('[data-buy-now]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const courseId = btn.getAttribute('data-buy-now');
+            if (courseId) {
+                openCheckoutModal([courseId], state.appliedCoupon?.code || '');
+            }
+        });
+    });
+
+    // Shared backend coupon validation helper
+    async function validateCouponRequest(code, courseIds = []) {
+        const endpoint = landingConfig.routes?.validateCoupon || '/coupons/validate';
+        try {
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                },
+                body: JSON.stringify({
+                    code: code.trim(),
+                    course_ids: courseIds,
+                }),
+            });
+            const data = await response.json();
+            return { ok: response.ok, data };
+        } catch {
+            return {
+                ok: false,
+                data: { valid: false, message: 'Unable to validate coupon right now. Please try again.' },
+            };
+        }
+    }
+
     // 8. Cart Drawer
     const cartDrawer = document.getElementById('cart-drawer');
     const cartItemsList = document.getElementById('cart-items-list');
+    const cartSubtotalPrice = document.getElementById('cart-subtotal-price');
+    const cartDiscountRow = document.getElementById('cart-discount-row');
+    const cartDiscountAmount = document.getElementById('cart-discount-amount');
     const cartTotalPrice = document.getElementById('cart-total-price');
     const promoInput = document.getElementById('promo-code-input');
     const promoStatus = document.getElementById('promo-status-msg');
+    const proceedCheckoutBtn = document.getElementById('proceed-to-checkout-btn');
 
     function renderCartDrawer() {
         if (!cartItemsList || !cartTotalPrice) return;
@@ -877,9 +931,14 @@ document.addEventListener('DOMContentLoaded', () => {
             sub.textContent = 'Add interactive courses from the catalog to build your track.';
             empty.append(title, sub);
             cartItemsList.appendChild(empty);
+            if (cartSubtotalPrice) cartSubtotalPrice.textContent = '$0';
+            if (cartDiscountRow) cartDiscountRow.classList.add('hidden');
             cartTotalPrice.textContent = '$0';
+            if (proceedCheckoutBtn) proceedCheckoutBtn.disabled = true;
             return;
         }
+
+        if (proceedCheckoutBtn) proceedCheckoutBtn.disabled = false;
 
         let subtotal = 0;
         state.cart.forEach((id) => {
@@ -903,14 +962,64 @@ document.addEventListener('DOMContentLoaded', () => {
             removeBtn.type = 'button';
             removeBtn.className = 'shrink-0 text-xs font-semibold text-rose-600 hover:underline';
             removeBtn.textContent = 'Remove';
-            removeBtn.addEventListener('click', () => toggleCartItem(course.id));
+            removeBtn.addEventListener('click', () => {
+                toggleCartItem(course.id);
+                if (state.appliedCoupon && state.cart.length > 0) {
+                    applyBagCoupon(state.appliedCoupon.code);
+                } else if (state.cart.length === 0) {
+                    state.appliedCoupon = null;
+                }
+            });
 
             row.append(info, removeBtn);
             cartItemsList.appendChild(row);
         });
 
-        const total = state.promoApplied ? (subtotal * 0.8).toFixed(2) : String(subtotal);
-        cartTotalPrice.textContent = `$${total}`;
+        const discount = state.appliedCoupon ? Number(state.appliedCoupon.discount || 0) : 0;
+        const total = Math.max(0, subtotal - discount);
+
+        if (cartSubtotalPrice) {
+            cartSubtotalPrice.textContent = `$${subtotal.toFixed(2)}`;
+        }
+        if (cartDiscountRow && cartDiscountAmount) {
+            if (discount > 0) {
+                cartDiscountRow.classList.remove('hidden');
+                cartDiscountRow.classList.add('flex');
+                cartDiscountAmount.textContent = `-$${discount.toFixed(2)}`;
+            } else {
+                cartDiscountRow.classList.add('hidden');
+                cartDiscountRow.classList.remove('flex');
+            }
+        }
+        cartTotalPrice.textContent = total === 0 ? '$0.00 (Free)' : `$${total.toFixed(2)}`;
+        if (proceedCheckoutBtn) {
+            proceedCheckoutBtn.textContent = total === 0 ? 'Redeem & Enroll Free →' : 'Choose Payment Option & Enroll →';
+        }
+    }
+
+    async function applyBagCoupon(rawCode) {
+        if (!promoStatus) return;
+        const code = rawCode.trim().toUpperCase();
+        if (!code) {
+            state.appliedCoupon = null;
+            promoStatus.classList.add('hidden');
+            renderCartDrawer();
+            return;
+        }
+
+        const { data } = await validateCouponRequest(code, state.cart);
+        promoStatus.classList.remove('hidden');
+
+        if (data.valid) {
+            state.appliedCoupon = data;
+            promoStatus.className = 'mt-2 text-xs font-semibold text-emerald-700';
+            promoStatus.textContent = data.message;
+        } else {
+            state.appliedCoupon = null;
+            promoStatus.className = 'mt-2 text-xs font-semibold text-rose-600';
+            promoStatus.textContent = data.message || 'Invalid coupon code.';
+        }
+        renderCartDrawer();
     }
 
     document.getElementById('open-cart-drawer')?.addEventListener('click', () => {
@@ -924,19 +1033,16 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     document.getElementById('apply-promo-btn')?.addEventListener('click', () => {
-        if (!promoInput || !promoStatus) return;
-        const code = promoInput.value.trim().toUpperCase();
-        promoStatus.classList.remove('hidden');
-        if (code === 'LEARN20') {
-            state.promoApplied = true;
-            promoStatus.className = 'mt-2 text-xs font-semibold text-emerald-700';
-            promoStatus.textContent = 'Code LEARN20 applied: 20% extra discount active!';
-        } else {
-            state.promoApplied = false;
-            promoStatus.className = 'mt-2 text-xs font-semibold text-rose-600';
-            promoStatus.textContent = 'Invalid code. Try LEARN20 for 20% off.';
+        if (promoInput) {
+            applyBagCoupon(promoInput.value);
         }
-        renderCartDrawer();
+    });
+
+    proceedCheckoutBtn?.addEventListener('click', () => {
+        if (state.cart.length === 0) return;
+        cartDrawer?.classList.add('hidden');
+        cartDrawer?.classList.remove('flex');
+        openCheckoutModal([...state.cart], state.appliedCoupon?.code || '');
     });
 
     // 9. Learning Mode Toggle & Study Path Calculator
@@ -1068,7 +1174,239 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // 11. Free Demo Booking Modal & Global Backdrop/Escape Handlers
+    // 11. Landing Coupon Redemption, Payment Checkout Modal, Demo Modal & Global Handlers
+    const landingRedeemForm = document.getElementById('landing-redeem-form');
+    const landingCouponInput = document.getElementById('landing-coupon-code');
+    const landingCourseSelect = document.getElementById('landing-coupon-course');
+    const landingCouponFeedback = document.getElementById('landing-coupon-feedback');
+
+    async function verifyLandingCoupon() {
+        if (!landingCouponInput || !landingCouponFeedback) return null;
+        const code = landingCouponInput.value.trim().toUpperCase();
+        if (!code) {
+            landingCouponFeedback.classList.add('hidden');
+            return null;
+        }
+
+        const selectedCourse = landingCourseSelect?.value ? [landingCourseSelect.value] : [];
+        const { data } = await validateCouponRequest(code, selectedCourse);
+
+        if (data.valid && data.target_course_id && landingCourseSelect) {
+            landingCourseSelect.value = data.target_course_id;
+        }
+
+        landingCouponFeedback.classList.remove('hidden');
+        if (data.valid) {
+            landingCouponFeedback.className = 'mt-2.5 rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-3 py-2 text-xs font-semibold text-emerald-100';
+            landingCouponFeedback.textContent = data.message;
+        } else {
+            landingCouponFeedback.className = 'mt-2.5 rounded-xl border border-rose-400/40 bg-rose-500/20 px-3 py-2 text-xs font-semibold text-rose-100';
+            landingCouponFeedback.textContent = data.message || 'Invalid coupon code.';
+        }
+
+        return data;
+    }
+
+    document.querySelectorAll('[data-fill-coupon]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            if (!landingCouponInput) return;
+            landingCouponInput.value = btn.getAttribute('data-fill-coupon') || '';
+            verifyLandingCoupon();
+        });
+    });
+
+    document.getElementById('landing-check-coupon-btn')?.addEventListener('click', verifyLandingCoupon);
+
+    landingRedeemForm?.addEventListener('submit', (e) => {
+        if (!landingConfig.authenticated) {
+            e.preventDefault();
+            const code = landingCouponInput?.value.trim().toUpperCase() || '';
+            const courseId = landingCourseSelect?.value || '';
+            const intentBase = landingConfig.routes?.checkoutIntent || '/checkout/intent';
+            const params = new URLSearchParams();
+            if (courseId) params.set('courses', courseId);
+            if (code) params.set('coupon', code);
+            params.set('mode', 'login');
+            window.location.href = `${intentBase}?${params.toString()}`;
+        }
+    });
+
+    // Landing Page Payment & Checkout Modal
+    const checkoutModal = document.getElementById('checkout-modal');
+    const checkoutCourseInputs = document.getElementById('checkout-modal-course-inputs');
+    const checkoutItemsContainer = document.getElementById('checkout-modal-items');
+    const checkoutCouponInput = document.getElementById('checkout-modal-coupon');
+    const checkoutCouponMsg = document.getElementById('checkout-modal-coupon-msg');
+    const checkoutSubtotalEl = document.getElementById('checkout-modal-subtotal');
+    const checkoutDiscountEl = document.getElementById('checkout-modal-discount');
+    const checkoutTotalEl = document.getElementById('checkout-modal-total');
+    const checkoutPaymentMethodInput = document.getElementById('checkout-modal-payment-method');
+    const checkoutPaidMethodsWrap = document.getElementById('checkout-modal-paid-methods');
+    const checkoutFreeBanner = document.getElementById('checkout-modal-free-banner');
+    const checkoutSubmitBtn = document.getElementById('checkout-modal-submit-btn');
+    const checkoutLoginLink = document.getElementById('checkout-modal-login-link');
+    const checkoutRegisterLink = document.getElementById('checkout-modal-register-link');
+
+    function selectModalPaymentMethod(method) {
+        state.checkoutPaymentMethod = method;
+        if (checkoutPaymentMethodInput) {
+            checkoutPaymentMethodInput.value = method;
+        }
+
+        document.querySelectorAll('[data-modal-pay-method]').forEach((tab) => {
+            const active = tab.getAttribute('data-modal-pay-method') === method;
+            tab.className = active
+                ? 'modal-pay-tab rounded-xl border border-brand-600 bg-brand-50 px-3 py-2.5 text-center text-xs font-bold text-brand-800 transition'
+                : 'modal-pay-tab rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-center text-xs font-semibold text-slate-700 transition hover:border-brand-300';
+        });
+
+        document.querySelectorAll('.modal-pay-panel').forEach((panel) => {
+            panel.classList.toggle('hidden', panel.id !== `modal-pay-panel-${method}`);
+        });
+    }
+
+    document.querySelectorAll('[data-modal-pay-method]').forEach((tab) => {
+        tab.addEventListener('click', () => {
+            const method = tab.getAttribute('data-modal-pay-method') || 'card';
+            selectModalPaymentMethod(method);
+        });
+    });
+
+    document.querySelectorAll('[data-fill-upi]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const upiInput = document.getElementById('modal-upi-id');
+            if (upiInput) {
+                upiInput.value = btn.getAttribute('data-fill-upi') || '';
+            }
+        });
+    });
+
+    function syncGuestAuthLinks() {
+        const intentBase = landingConfig.routes?.checkoutIntent || '/checkout/intent';
+        const coursesParam = state.checkoutCourses.join(',');
+        const couponParam = state.checkoutCoupon?.valid ? state.checkoutCoupon.code : (checkoutCouponInput?.value.trim().toUpperCase() || '');
+
+        if (checkoutLoginLink) {
+            const p = new URLSearchParams({ mode: 'login', courses: coursesParam });
+            if (couponParam) p.set('coupon', couponParam);
+            checkoutLoginLink.setAttribute('href', `${intentBase}?${p.toString()}`);
+        }
+        if (checkoutRegisterLink) {
+            const p = new URLSearchParams({ mode: 'register', courses: coursesParam });
+            if (couponParam) p.set('coupon', couponParam);
+            checkoutRegisterLink.setAttribute('href', `${intentBase}?${p.toString()}`);
+        }
+    }
+
+    function renderCheckoutModalSummary() {
+        if (!checkoutCourseInputs || !checkoutItemsContainer) return;
+        checkoutCourseInputs.replaceChildren();
+        checkoutItemsContainer.replaceChildren();
+
+        let subtotal = 0;
+        state.checkoutCourses.forEach((courseId) => {
+            const course = courseById.get(courseId);
+            if (!course) return;
+            subtotal += course.price;
+
+            const hidden = document.createElement('input');
+            hidden.type = 'hidden';
+            hidden.name = 'course_ids[]';
+            hidden.value = course.id;
+            checkoutCourseInputs.appendChild(hidden);
+
+            const row = document.createElement('div');
+            row.className = 'flex items-start justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs';
+            const title = document.createElement('span');
+            title.className = 'font-bold text-slate-800';
+            title.textContent = course.title;
+            const price = document.createElement('span');
+            price.className = 'shrink-0 font-extrabold text-slate-900';
+            price.textContent = `$${course.price}`;
+            row.append(title, price);
+            checkoutItemsContainer.appendChild(row);
+        });
+
+        const discount = state.checkoutCoupon?.valid ? Number(state.checkoutCoupon.discount || 0) : 0;
+        const total = Math.max(0, subtotal - discount);
+
+        if (checkoutSubtotalEl) checkoutSubtotalEl.textContent = `$${subtotal.toFixed(2)}`;
+        if (checkoutDiscountEl) checkoutDiscountEl.textContent = `-$${discount.toFixed(2)}`;
+        if (checkoutTotalEl) checkoutTotalEl.textContent = total === 0 ? '$0.00 (Free)' : `$${total.toFixed(2)}`;
+
+        const isFree = total <= 0 && state.checkoutCourses.length > 0;
+        if (checkoutPaidMethodsWrap) checkoutPaidMethodsWrap.classList.toggle('hidden', isFree);
+        if (checkoutFreeBanner) checkoutFreeBanner.classList.toggle('hidden', !isFree);
+        if (checkoutPaymentMethodInput) {
+            checkoutPaymentMethodInput.value = isFree ? 'coupon_free' : state.checkoutPaymentMethod;
+        }
+        if (checkoutSubmitBtn) {
+            checkoutSubmitBtn.textContent = isFree
+                ? 'Redeem Coupon & Enroll Free →'
+                : `Pay $${total.toFixed(2)} & Enroll →`;
+        }
+
+        syncGuestAuthLinks();
+    }
+
+    async function applyCheckoutModalCoupon(code) {
+        const normalized = code.trim().toUpperCase();
+        if (!normalized) {
+            state.checkoutCoupon = null;
+            checkoutCouponMsg?.classList.add('hidden');
+            renderCheckoutModalSummary();
+            return;
+        }
+
+        const { data } = await validateCouponRequest(normalized, state.checkoutCourses);
+        if (checkoutCouponMsg) {
+            checkoutCouponMsg.classList.remove('hidden');
+            if (data.valid) {
+                state.checkoutCoupon = data;
+                checkoutCouponMsg.className = 'mt-2 text-xs font-semibold text-emerald-700';
+                checkoutCouponMsg.textContent = data.message;
+            } else {
+                state.checkoutCoupon = null;
+                checkoutCouponMsg.className = 'mt-2 text-xs font-semibold text-rose-600';
+                checkoutCouponMsg.textContent = data.message || 'Invalid coupon code.';
+            }
+        }
+        renderCheckoutModalSummary();
+    }
+
+    document.getElementById('checkout-modal-apply-coupon')?.addEventListener('click', () => {
+        if (checkoutCouponInput) {
+            applyCheckoutModalCoupon(checkoutCouponInput.value);
+        }
+    });
+
+    async function openCheckoutModal(courseIds, initialCoupon = '') {
+        state.checkoutCourses = courseIds.filter((id) => courseById.has(id) && !enrolledSet.has(id));
+        if (state.checkoutCourses.length === 0) {
+            window.location.href = `${landingConfig.routes?.home || '/home'}#my-courses`;
+            return;
+        }
+
+        state.checkoutCoupon = null;
+        if (checkoutCouponInput) checkoutCouponInput.value = initialCoupon;
+        if (checkoutCouponMsg) checkoutCouponMsg.classList.add('hidden');
+
+        selectModalPaymentMethod('card');
+        renderCheckoutModalSummary();
+
+        checkoutModal?.classList.remove('hidden');
+        checkoutModal?.classList.add('flex');
+
+        if (initialCoupon) {
+            await applyCheckoutModalCoupon(initialCoupon);
+        }
+    }
+
+    document.getElementById('close-checkout-modal')?.addEventListener('click', () => {
+        checkoutModal?.classList.add('hidden');
+        checkoutModal?.classList.remove('flex');
+    });
+
     const demoModal = document.getElementById('demo-booking-modal');
     const demoForm = document.getElementById('demo-booking-form');
     const demoSuccess = document.getElementById('demo-booking-success');
@@ -1082,7 +1420,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function closeAllModals() {
-        [previewModal, cartDrawer, demoModal].forEach((el) => {
+        [previewModal, cartDrawer, checkoutModal, demoModal].forEach((el) => {
             el?.classList.add('hidden');
             el?.classList.remove('flex');
         });
@@ -1106,7 +1444,7 @@ document.addEventListener('DOMContentLoaded', () => {
         demoSuccess?.classList.remove('hidden');
     });
 
-    [previewModal, cartDrawer, demoModal].forEach((backdrop) => {
+    [previewModal, cartDrawer, checkoutModal, demoModal].forEach((backdrop) => {
         backdrop?.addEventListener('click', (e) => {
             if (e.target === backdrop) {
                 closeAllModals();

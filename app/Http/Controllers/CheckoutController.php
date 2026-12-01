@@ -18,7 +18,34 @@ class CheckoutController extends Controller
     public function __construct(
         private readonly EnrollmentCheckoutService $checkout,
     ) {
-        $this->middleware('auth');
+        $this->middleware('auth')->except('intent');
+    }
+
+    /**
+     * Save intended checkout destination before redirecting guests to login or register.
+     */
+    public function intent(Request $request): RedirectResponse
+    {
+        $courses = (string) $request->query('courses', '');
+        $coupon = strtoupper(trim((string) $request->query('coupon', '')));
+        $mode = $request->query('mode') === 'register' ? 'register' : 'login';
+
+        $params = array_filter([
+            'courses' => $courses !== '' ? $courses : null,
+            'coupon' => $coupon !== '' ? $coupon : null,
+        ]);
+
+        $targetUrl = route('checkout.show', $params);
+
+        if ($request->user() !== null) {
+            return redirect()->to($targetUrl);
+        }
+
+        $request->session()->put('url.intended', $targetUrl);
+
+        return redirect()
+            ->route($mode)
+            ->with('status', 'Sign in or create your student account to complete enrollment in your own login.');
     }
 
     /**

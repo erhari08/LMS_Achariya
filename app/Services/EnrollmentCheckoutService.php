@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Coupon;
 use App\Models\CouponRedemption;
+use App\Models\CourseBundle;
 use App\Models\Enrollment;
 use App\Models\Order;
 use App\Models\User;
@@ -52,21 +53,24 @@ class EnrollmentCheckoutService
             return $this->invalidPreview($error, $subtotal);
         }
 
-        $targetCourse = $coupon->course_id !== null ? LandingCatalog::findCourse($coupon->course_id) : null;
+        $targetCourseIds = $coupon->targetCourseIds();
+        $targetCourses = count($targetCourseIds) > 0 ? LandingCatalog::coursesByIds($targetCourseIds) : [];
+        $targetCourse = $targetCourses[0] ?? null;
 
         if (count($courses) === 0) {
-            if ($coupon->isFreeUnlock() && $targetCourse !== null) {
-                $price = (float) $targetCourse['price'];
+            if ($coupon->isFreeUnlock() && count($targetCourses) > 0) {
+                $price = $this->sumCoursePrices($targetCourses);
+                $titles = implode(', ', array_column($targetCourses, 'title'));
 
                 return [
                     'valid' => true,
-                    'message' => "Coupon [{$coupon->code}] unlocks {$targetCourse['title']} for free!",
+                    'message' => "Coupon [{$coupon->code}] unlocks {$titles} for free!",
                     'coupon' => $coupon,
                     'code' => $coupon->code,
                     'type' => $coupon->type,
                     'benefit_label' => $coupon->benefitLabel(),
-                    'target_course_id' => $targetCourse['id'],
-                    'target_course_title' => $targetCourse['title'],
+                    'target_course_id' => $targetCourse['id'] ?? null,
+                    'target_course_title' => $titles,
                     'subtotal' => $price,
                     'discount' => $price,
                     'total' => 0.0,
@@ -122,9 +126,9 @@ class EnrollmentCheckoutService
     }
 
     /**
-     * Redeem a 100% free-unlock coupon and enroll the authenticated student directly.
+     * Redeem a 100% free-unlock coupon (single course or bundle) and enroll the authenticated student directly.
      *
-     * @return array{order: Order, enrollment: Enrollment, course: array<string, mixed>, coupon: Coupon}
+     * @return array{order: Order, enrollment: Enrollment, enrollments: array<int, Enrollment>, course: array<string, mixed>, courses: array<int, array<string, mixed>>, coupon: Coupon}
      *
      * @throws ValidationException
      */
@@ -152,49 +156,54 @@ class EnrollmentCheckoutService
                 ]);
             }
 
-            $targetCourseId = $coupon->course_id ?? ($requestedCourseId ? trim($requestedCourseId) : null);
-
-            if ($coupon->course_id !== null && $requestedCourseId !== null && trim($requestedCourseId) !== '' && trim($requestedCourseId) !== $coupon->course_id) {
-                $scopedCourse = LandingCatalog::findCourse($coupon->course_id);
-                $title = $scopedCourse['title'] ?? $coupon->course_id;
-                throw ValidationException::withMessages([
-                    'coupon_code' => "Coupon [{$coupon->code}] is restricted to \"{$title}\".",
-                ]);
-            }
-
-            if ($targetCourseId === null || $targetCourseId === '') {
-                throw ValidationException::withMessages([
-                    'course_id' => 'Please choose which course you want to unlock with this coupon.',
-                ]);
-            }
-
-            $course = LandingCatalog::findCourse($targetCourseId);
-            if ($course === null) {
-                throw ValidationException::withMessages([
-                    'course_id' => 'The selected course could not be found in the catalog.',
-                ]);
-            }
-
             if (! $coupon->isFreeUnlock()) {
                 throw ValidationException::withMessages([
                     'coupon_code' => "Coupon [{$coupon->code}] provides {$coupon->benefitLabel()}, not 100% free enrollment. Apply it at checkout to pay the remaining balance.",
                 ]);
             }
 
-            if ($user->isEnrolledIn($course['id'])) {
+            $targetCourseIds = $coupon->targetCourseIds();
+            if (count($targetCourseIds) === 0) {
+                $chosen = $requestedCourseId ? trim($requestedCourseId) : '';
+                if ($chosen === '') {
+                    throw ValidationException::withMessages([
+                        'course_id' => 'Please choose which course you want to unlock with this coupon.',
+                    ]);
+                }
+                $targetCourseIds = [$chosen];
+            }
+
+            $courses = LandingCatalog::coursesByIds($targetCourseIds);
+            if (count($courses) === 0) {
                 throw ValidationException::withMessages([
-                    'course_id' => "You are already enrolled in \"{$course['title']}\".",
+                    'course_id' => 'The course(s) linked to this coupon could not be found in the catalog.',
                 ]);
             }
 
-            $price = (float) $course['price'];
+            $alreadyEnrolled = $user->enrolledCourseIds();
+            $coursesToEnroll = array_values(array_filter(
+                $courses,
+                static fn (array $c): bool => ! in_array($c['id'], $alreadyEnrolled, true),
+            ));
+
+            if (count($coursesToEnroll) === 0) {
+                throw ValidationException::withMessages([
+                    'course_id' => 'You are already enrolled in all courses included in this coupon.',
+                ]);
+            }
+
+            $price = $this->sumCoursePrices($coursesToEnroll);
             $now = now();
+            $enrolledIds = array_column($coursesToEnroll, 'id');
 
             $order = Order::query()->create([
                 'order_number' => $this->generateOrderNumber(),
                 'user_id' => $user->id,
+                'buyer_name' => $user->name,
+                'buyer_email' => $user->email,
                 'coupon_id' => $coupon->id,
                 'coupon_code' => $coupon->code,
+                'bundle_id' => $coupon->bundle_id,
                 'payment_method' => Order::METHOD_COUPON_FREE,
                 'payment_status' => Order::STATUS_PAID,
                 'payment_reference' => 'CPN-'.strtoupper(Str::random(10)),
@@ -203,26 +212,29 @@ class EnrollmentCheckoutService
                 'discount_amount' => $price,
                 'total_amount' => 0.0,
                 'currency' => 'USD',
-                'course_ids' => [$course['id']],
+                'course_ids' => $enrolledIds,
                 'paid_at' => $now,
             ]);
 
-            $enrollment = Enrollment::query()->create([
-                'user_id' => $user->id,
-                'course_id' => $course['id'],
-                'order_id' => $order->id,
-                'coupon_id' => $coupon->id,
-                'source' => Enrollment::SOURCE_COUPON,
-                'progress' => 0,
-                'completed_lessons' => 0,
-                'enrolled_at' => $now,
-            ]);
+            $enrollments = [];
+            foreach ($coursesToEnroll as $course) {
+                $enrollments[] = Enrollment::query()->create([
+                    'user_id' => $user->id,
+                    'course_id' => $course['id'],
+                    'order_id' => $order->id,
+                    'coupon_id' => $coupon->id,
+                    'source' => Enrollment::SOURCE_COUPON,
+                    'progress' => 0,
+                    'completed_lessons' => 0,
+                    'enrolled_at' => $now,
+                ]);
+            }
 
             CouponRedemption::query()->create([
                 'coupon_id' => $coupon->id,
                 'user_id' => $user->id,
                 'order_id' => $order->id,
-                'course_id' => $course['id'],
+                'course_id' => $enrolledIds[0],
                 'discount_amount' => $price,
                 'redeemed_at' => $now,
             ]);
@@ -231,9 +243,169 @@ class EnrollmentCheckoutService
 
             return [
                 'order' => $order,
-                'enrollment' => $enrollment,
-                'course' => $course,
+                'enrollment' => $enrollments[0],
+                'enrollments' => $enrollments,
+                'course' => $coursesToEnroll[0],
+                'courses' => $coursesToEnroll,
                 'coupon' => $coupon->fresh(),
+            ];
+        });
+    }
+
+    /**
+     * Process a landing-page course/bundle payment (guest or logged-in) and issue a single-use redeem code.
+     *
+     * @param  array<int, string>  $courseIds
+     * @param  array<string, mixed>  $paymentPayload
+     * @return array{order: Order, coupon: Coupon, courses: array<int, array<string, mixed>>, bundle: ?CourseBundle}
+     *
+     * @throws ValidationException
+     */
+    public function purchaseAndGenerateRedeemCode(
+        array $courseIds,
+        string $paymentMethod,
+        array $paymentPayload,
+        string $buyerName,
+        string $buyerEmail,
+        ?int $bundleId = null,
+        ?User $user = null,
+        ?string $discountCouponCode = null,
+    ): array {
+        $bundle = null;
+        if ($bundleId !== null) {
+            $bundle = CourseBundle::query()
+                ->where('id', $bundleId)
+                ->where('is_published', true)
+                ->first();
+
+            if ($bundle === null) {
+                throw ValidationException::withMessages([
+                    'bundle_id' => 'The selected course bundle is no longer available.',
+                ]);
+            }
+
+            $courseIds = $bundle->course_ids ?? [];
+        }
+
+        $courses = LandingCatalog::coursesByIds($courseIds);
+        if (count($courses) === 0) {
+            throw ValidationException::withMessages([
+                'course_ids' => 'Please select at least one published course or bundle to purchase.',
+            ]);
+        }
+
+        $resolvedCourseIds = array_column($courses, 'id');
+        $subtotal = $bundle !== null ? (float) $bundle->bundle_price : $this->sumCoursePrices($courses);
+        $normalizedDiscountCode = $discountCouponCode !== null ? strtoupper(trim($discountCouponCode)) : '';
+
+        return DB::transaction(function () use (
+            $user,
+            $buyerName,
+            $buyerEmail,
+            $bundle,
+            $courses,
+            $resolvedCourseIds,
+            $subtotal,
+            $paymentMethod,
+            $paymentPayload,
+            $normalizedDiscountCode,
+        ): array {
+            $discount = 0.0;
+            $appliedDiscountCoupon = null;
+
+            if ($normalizedDiscountCode !== '') {
+                $appliedDiscountCoupon = Coupon::query()->where('code', $normalizedDiscountCode)->lockForUpdate()->first();
+                if ($appliedDiscountCoupon === null) {
+                    throw ValidationException::withMessages([
+                        'coupon_code' => "Coupon code [{$normalizedDiscountCode}] was not found.",
+                    ]);
+                }
+
+                if ($error = $this->checkCouponUsability($appliedDiscountCoupon, $user)) {
+                    throw ValidationException::withMessages([
+                        'coupon_code' => $error,
+                    ]);
+                }
+
+                $applicableSubtotal = $bundle !== null
+                    ? $subtotal
+                    : $this->applicableSubtotal($appliedDiscountCoupon, $courses);
+
+                if ($applicableSubtotal <= 0) {
+                    throw ValidationException::withMessages([
+                        'coupon_code' => "Coupon [{$appliedDiscountCoupon->code}] does not apply to the selected courses.",
+                    ]);
+                }
+
+                $discount = $appliedDiscountCoupon->calculateDiscount($applicableSubtotal);
+            }
+
+            $total = max(0.0, round($subtotal - $discount, 2));
+            [$effectiveMethod, $paymentDetails, $paymentReference] = $this->resolvePaymentData(
+                $total,
+                $paymentMethod,
+                $paymentPayload,
+            );
+
+            $now = now();
+            $redeemCode = $this->generateRedeemCode();
+
+            $order = Order::query()->create([
+                'order_number' => $this->generateOrderNumber(),
+                'user_id' => $user?->id,
+                'buyer_name' => trim($buyerName),
+                'buyer_email' => strtolower(trim($buyerEmail)),
+                'coupon_id' => $appliedDiscountCoupon?->id,
+                'coupon_code' => $appliedDiscountCoupon?->code,
+                'bundle_id' => $bundle?->id,
+                'redeem_code' => $redeemCode,
+                'payment_method' => $effectiveMethod,
+                'payment_status' => Order::STATUS_PAID,
+                'payment_reference' => $paymentReference,
+                'payment_details' => $paymentDetails,
+                'subtotal' => $subtotal,
+                'discount_amount' => $discount,
+                'total_amount' => $total,
+                'currency' => 'USD',
+                'course_ids' => $resolvedCourseIds,
+                'paid_at' => $now,
+            ]);
+
+            $redeemCoupon = Coupon::query()->create([
+                'code' => $redeemCode,
+                'type' => Coupon::TYPE_FREE_UNLOCK,
+                'discount_value' => 100,
+                'course_id' => count($resolvedCourseIds) === 1 ? $resolvedCourseIds[0] : null,
+                'course_ids' => $resolvedCourseIds,
+                'bundle_id' => $bundle?->id,
+                'order_id' => $order->id,
+                'max_redemptions' => 1,
+                'redemptions_count' => 0,
+                'is_active' => true,
+                'description' => $bundle !== null
+                    ? "Purchased bundle voucher ({$bundle->title}) — {$order->order_number}"
+                    : "Purchased course voucher — {$order->order_number}",
+            ]);
+
+            if ($appliedDiscountCoupon !== null) {
+                if ($user !== null) {
+                    CouponRedemption::query()->create([
+                        'coupon_id' => $appliedDiscountCoupon->id,
+                        'user_id' => $user->id,
+                        'order_id' => $order->id,
+                        'course_id' => $resolvedCourseIds[0] ?? null,
+                        'discount_amount' => $discount,
+                        'redeemed_at' => $now,
+                    ]);
+                }
+                $appliedDiscountCoupon->increment('redemptions_count');
+            }
+
+            return [
+                'order' => $order,
+                'coupon' => $redeemCoupon,
+                'courses' => $courses,
+                'bundle' => $bundle,
             ];
         });
     }
@@ -591,6 +763,18 @@ class EnrollmentCheckoutService
     private function generateOrderNumber(): string
     {
         return 'ORD-'.now()->format('Ymd').'-'.strtoupper(Str::random(6));
+    }
+
+    /**
+     * Generate a unique single-use redeem voucher code for a paid purchase.
+     */
+    private function generateRedeemCode(): string
+    {
+        do {
+            $code = 'EDU-'.strtoupper(Str::random(4)).'-'.strtoupper(Str::random(4));
+        } while (Coupon::query()->where('code', $code)->exists());
+
+        return $code;
     }
 
     /**

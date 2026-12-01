@@ -12,8 +12,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'order_number',
     'user_id',
+    'buyer_name',
+    'buyer_email',
     'coupon_id',
     'coupon_code',
+    'bundle_id',
+    'redeem_code',
     'payment_method',
     'payment_status',
     'payment_reference',

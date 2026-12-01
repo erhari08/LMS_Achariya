@@ -43,7 +43,7 @@
                             </div>
                             <div class="leading-tight">
                                 <span class="block text-base font-extrabold tracking-tight text-white">{{ $brandName }}</span>
-                                <span class="block text-[10px] font-semibold tracking-wider text-amber-300 uppercase">{{ $user->isAdmin() ? 'Admin Studio' : 'Learner Studio' }}</span>
+                                <span class="block text-[10px] font-semibold tracking-wider text-amber-300 uppercase">{{ $user->isAdmin() ? 'Admin Studio' : 'Student Portal' }}</span>
                             </div>
                         </a>
 
@@ -56,48 +56,37 @@
 
                     {{-- Navigation --}}
                     <nav class="mt-7 flex flex-col gap-1.5" aria-label="LMS navigation">
-                        <a
-                            href="{{ route('home') }}#overview"
-                            class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {{ request()->routeIs('home') ? 'bg-white/15 text-white shadow-xs' : 'text-indigo-200 hover:bg-white/10 hover:text-white' }}"
-                        >
-                            <svg class="h-4.5 w-4.5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0h6" />
-                            </svg>
-                            <span>Dashboard Overview</span>
-                        </a>
+                        @if ($user->isAdmin())
+                            <a
+                                href="{{ route('home') }}#overview"
+                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {{ request()->routeIs('home') ? 'bg-white/15 text-white shadow-xs' : 'text-indigo-200 hover:bg-white/10 hover:text-white' }}"
+                            >
+                                <svg class="h-4.5 w-4.5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0h6" />
+                                </svg>
+                                <span>Dashboard Overview</span>
+                            </a>
 
-                        <a
-                            href="{{ route('home') }}#hls-studio"
-                            class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-indigo-200 transition hover:bg-white/10 hover:text-white"
-                        >
-                            <svg class="h-4.5 w-4.5 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-                                <rect x="3" y="5" width="18" height="14" rx="2" />
-                            </svg>
-                            <span>HLS Video Studio</span>
-                        </a>
+                            <a
+                                href="{{ route('home') }}#my-courses"
+                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-indigo-200 transition hover:bg-white/10 hover:text-white"
+                            >
+                                <svg class="h-4.5 w-4.5 text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                                </svg>
+                                <span>My Enrolled Courses</span>
+                            </a>
 
-                        <a
-                            href="{{ route('home') }}#my-courses"
-                            class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-indigo-200 transition hover:bg-white/10 hover:text-white"
-                        >
-                            <svg class="h-4.5 w-4.5 text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
-                            </svg>
-                            <span>My Enrolled Courses</span>
-                        </a>
+                            <a
+                                href="{{ route('home') }}#video-library"
+                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-indigo-200 transition hover:bg-white/10 hover:text-white"
+                            >
+                                <svg class="h-4.5 w-4.5 text-violet-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                                </svg>
+                                <span>Video Uploads &amp; FFmpeg</span>
+                            </a>
 
-                        <a
-                            href="{{ route('home') }}#video-library"
-                            class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-indigo-200 transition hover:bg-white/10 hover:text-white"
-                        >
-                            <svg class="h-4.5 w-4.5 text-violet-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-                            </svg>
-                            <span>{{ $user->isAdmin() ? 'Video Uploads & FFmpeg' : 'Lesson Video Library' }}</span>
-                        </a>
-
-                        @can('manage-users')
                             <a
                                 href="{{ route('admin.users.index') }}"
                                 class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {{ request()->routeIs('admin.users.*') ? 'bg-white/15 text-white shadow-xs' : 'text-indigo-200 hover:bg-white/10 hover:text-white' }}"
@@ -107,38 +96,68 @@
                                 </svg>
                                 <span>User Management</span>
                             </a>
-                        @endcan
 
-                        <a
-                            href="{{ route('home') }}#practice-doubts"
-                            class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-indigo-200 transition hover:bg-white/10 hover:text-white"
-                        >
-                            <svg class="h-4.5 w-4.5 text-rose-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
-                            </svg>
-                            <span>Daily Quiz &amp; Mentors</span>
-                        </a>
+                            <a
+                                href="{{ route('admin.courses.index') }}"
+                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {{ request()->routeIs('admin.courses.*') ? 'bg-white/15 text-white shadow-xs' : 'text-indigo-200 hover:bg-white/10 hover:text-white' }}"
+                            >
+                                <svg class="h-4.5 w-4.5 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                                </svg>
+                                <span>Courses &amp; Bundles</span>
+                            </a>
+
+                            <a
+                                href="{{ route('admin.coupons.index') }}"
+                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {{ request()->routeIs('admin.coupons.*') ? 'bg-white/15 text-white shadow-xs' : 'text-indigo-200 hover:bg-white/10 hover:text-white' }}"
+                            >
+                                <svg class="h-4.5 w-4.5 text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
+                                </svg>
+                                <span>Coupons &amp; Orders</span>
+                            </a>
+                        @else
+                            <a
+                                href="{{ route('home') }}#my-courses"
+                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {{ request()->routeIs('home') ? 'bg-white/15 text-white shadow-xs' : 'text-indigo-200 hover:bg-white/10 hover:text-white' }}"
+                            >
+                                <svg class="h-4.5 w-4.5 text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
+                                </svg>
+                                <span>My Courses</span>
+                            </a>
+
+                            <a
+                                href="{{ route('home') }}#redeem-coupon-card"
+                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-indigo-200 transition hover:bg-white/10 hover:text-white"
+                            >
+                                <svg class="h-4.5 w-4.5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
+                                </svg>
+                                <span>Redeem Coupon</span>
+                            </a>
+
+                            <a
+                                href="{{ route('home') }}#video-library"
+                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-indigo-200 transition hover:bg-white/10 hover:text-white"
+                            >
+                                <svg class="h-4.5 w-4.5 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                                    <rect x="3" y="5" width="18" height="14" rx="2" />
+                                </svg>
+                                <span>Lesson Videos</span>
+                            </a>
+                        @endif
                     </nav>
                 </div>
 
-                {{-- Sidebar Streak Progress & Landing Link --}}
+                {{-- Sidebar Footer --}}
                 <div class="p-5">
-                    <div class="rounded-2xl border border-white/15 bg-white/10 p-4">
-                        <div class="flex items-center justify-between text-xs">
-                            <span class="font-bold text-amber-300">Weekly Goal</span>
-                            <span class="font-mono font-bold text-white">6.5 / 8h</span>
-                        </div>
-                        <div class="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/15">
-                            <div class="h-full w-[81%] rounded-full bg-gradient-to-r from-amber-400 to-emerald-400"></div>
-                        </div>
-                        <p class="mt-2 text-[11px] text-indigo-200">12-day streak active! Finish 1 more lesson today.</p>
-                    </div>
-
                     <a
                         href="{{ url('/') }}"
-                        class="mt-3 flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-indigo-100 transition hover:bg-white/15"
+                        class="flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-xs font-semibold text-indigo-100 transition hover:bg-white/15"
                     >
-                        <span>&larr; Browse Catalog Landing</span>
+                        <span>&larr; Browse Courses</span>
                     </a>
                 </div>
             </aside>
@@ -164,46 +183,13 @@
                                 <input
                                     id="dashboard-search"
                                     type="search"
-                                    placeholder="Filter your courses, lessons, or videos..."
+                                    placeholder="Filter your courses or lessons..."
                                     class="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pr-4 pl-10 text-xs font-medium text-slate-900 placeholder-slate-400 transition focus:border-brand-500 focus:bg-white focus:outline-none"
                                 />
                             </div>
                         </div>
 
                         <div class="flex items-center gap-2.5 sm:gap-3">
-                            <span class="hidden items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 border border-amber-200 sm:inline-flex">
-                                <span class="h-2 w-2 rounded-full bg-amber-500"></span>
-                                <span id="dash-xp-badge">1,450 XP</span>
-                            </span>
-
-                            {{-- Notifications Popover --}}
-                            <div class="relative" id="notif-wrap">
-                                <button
-                                    type="button"
-                                    id="notif-btn"
-                                    aria-label="Notifications"
-                                    class="relative flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-brand-300 hover:text-brand-700"
-                                >
-                                    <svg class="h-4.5 w-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6 6 0 10-12 0v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-                                    </svg>
-                                    <span class="absolute top-2 right-2.5 h-2 w-2 rounded-full bg-accent-500"></span>
-                                </button>
-                                <div id="notif-menu" class="hidden absolute right-0 mt-2 w-80 rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl">
-                                    <p class="px-2 py-1 text-[11px] font-bold tracking-wider text-slate-400 uppercase">Learner Updates</p>
-                                    <div class="mt-1 flex flex-col gap-1.5 text-xs">
-                                        <div class="rounded-xl bg-brand-50 p-2.5">
-                                            <p class="font-bold text-brand-900">HLS Stream Ready</p>
-                                            <p class="mt-0.5 text-slate-600">Adaptive 480p/720p playback is live in your HLS Video Studio.</p>
-                                        </div>
-                                        <div class="rounded-xl bg-slate-50 p-2.5">
-                                            <p class="font-bold text-slate-800">2-Teacher Doubt Clinic</p>
-                                            <p class="mt-0.5 text-slate-600">Live Physics &amp; Full-Stack mentors are online now.</p>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
                             {{-- User Profile + Logout --}}
                             <div class="relative" id="user-menu-wrap">
                                 <button
@@ -238,9 +224,12 @@
                                         <a href="{{ route('admin.users.index') }}" class="mt-1 block rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-brand-50 hover:text-brand-700">
                                             Manage Students &amp; Admins
                                         </a>
+                                        <a href="{{ route('admin.coupons.index') }}" class="mt-1 block rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-brand-50 hover:text-brand-700">
+                                            Coupons &amp; Payment Orders
+                                        </a>
                                     @endcan
                                     <a href="{{ url('/') }}" class="mt-1 block rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-brand-50 hover:text-brand-700">
-                                        Explore Course Catalog
+                                        Browse Courses
                                     </a>
                                     <form action="{{ route('logout') }}" method="POST" class="mt-1">
                                         @csrf

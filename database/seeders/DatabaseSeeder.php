@@ -3,8 +3,11 @@
 namespace Database\Seeders;
 
 use App\Models\Coupon;
+use App\Models\Course;
+use App\Models\CourseBundle;
 use App\Models\Enrollment;
 use App\Models\User;
+use App\Support\LandingCatalog;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -34,6 +37,63 @@ class DatabaseSeeder extends Seeder
                 'role' => User::ROLE_STUDENT,
                 'password' => 'password',
                 'email_verified_at' => now(),
+            ],
+        );
+
+        foreach (LandingCatalog::defaultCourses() as $item) {
+            Course::query()->firstOrCreate(
+                ['slug' => $item['id']],
+                [
+                    'title' => $item['title'],
+                    'subtitle' => $item['subtitle'],
+                    'category' => $item['category'],
+                    'category_label' => $item['categoryLabel'],
+                    'level' => $item['level'],
+                    'instructor' => $item['instructor'],
+                    'instructor_role' => $item['instructorRole'],
+                    'rating' => $item['rating'],
+                    'reviews' => $item['reviews'],
+                    'students_label' => $item['students'],
+                    'duration' => $item['duration'],
+                    'lessons_count' => $item['lessons'],
+                    'price' => $item['price'],
+                    'original_price' => $item['originalPrice'],
+                    'badge' => $item['badge'],
+                    'badge_tone' => $item['badgeTone'],
+                    'gradient' => $item['gradient'],
+                    'accent' => $item['accent'],
+                    'illustration' => $item['illustration'],
+                    'outcomes' => $item['outcomes'],
+                    'curriculum' => $item['curriculum'],
+                    'is_published' => true,
+                    'published_at' => now(),
+                ],
+            );
+        }
+
+        CourseBundle::query()->firstOrCreate(
+            ['slug' => 'fullstack-ai-career-bundle'],
+            [
+                'title' => 'Full-Stack Web + GenAI Career Bundle',
+                'subtitle' => 'Master Laravel 13, AI Systems, and Cloud DevOps in one bundle and unlock all 3 courses with a single redeem code.',
+                'badge' => 'Save 35%',
+                'course_ids' => ['fullstack-laravel-ai', 'genai-llm-systems', 'cloud-devops-docker'],
+                'bundle_price' => 49,
+                'original_price' => 75,
+                'is_published' => true,
+            ],
+        );
+
+        CourseBundle::query()->firstOrCreate(
+            ['slug' => 'stem-data-mastery-bundle'],
+            [
+                'title' => 'Visual STEM & Python Data Bundle',
+                'subtitle' => 'Pair 3D Visual Physics with Python Machine Learning and SQL BI Dashboards.',
+                'badge' => 'Popular Bundle',
+                'course_ids' => ['visual-physics-jee', 'python-data-ml', 'sql-bi-dashboards'],
+                'bundle_price' => 39,
+                'original_price' => 55,
+                'is_published' => true,
             ],
         );
 

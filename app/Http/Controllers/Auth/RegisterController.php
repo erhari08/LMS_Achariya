@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Auth;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use Illuminate\Foundation\Auth\RegistersUsers;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
 
@@ -67,5 +69,13 @@ class RegisterController extends Controller
             'role' => User::ROLE_STUDENT,
             'password' => Hash::make($data['password']),
         ]);
+    }
+
+    /**
+     * Redirect newly registered students back to their intended checkout flow if present.
+     */
+    protected function registered(Request $request, mixed $user): RedirectResponse
+    {
+        return redirect()->intended($this->redirectPath());
     }
 }

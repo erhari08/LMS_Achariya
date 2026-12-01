@@ -83,9 +83,11 @@ class CouponRedemptionController extends Controller
             $validated['course_id'] ?? null,
         );
 
+        $titles = implode(', ', array_column($result['courses'], 'title'));
+
         return redirect()
             ->route('home')
             ->with('clear_cart', true)
-            ->with('status', "Coupon [{$result['coupon']->code}] redeemed! You are now enrolled in \"{$result['course']['title']}\" (Order {$result['order']->order_number}).");
+            ->with('status', "Coupon [{$result['coupon']->code}] redeemed! You are now enrolled in \"{$titles}\" (Order {$result['order']->order_number}).");
     }
 }

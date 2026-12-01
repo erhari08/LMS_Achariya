@@ -13,6 +13,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'type',
     'discount_value',
     'course_id',
+    'course_ids',
+    'bundle_id',
+    'order_id',
     'max_redemptions',
     'redemptions_count',
     'is_active',
@@ -102,7 +105,28 @@ class Coupon extends Model
      */
     public function appliesToCourse(string $courseId): bool
     {
-        return $this->course_id === null || $this->course_id === $courseId;
+        $targets = $this->targetCourseIds();
+        if (count($targets) === 0) {
+            return true;
+        }
+
+        return in_array($courseId, $targets, true);
+    }
+
+    /**
+     * Get all course IDs unlocked or targeted by this coupon (empty array = any course).
+     *
+     * @return array<int, string>
+     */
+    public function targetCourseIds(): array
+    {
+        $ids = is_array($this->course_ids) ? array_values(array_filter($this->course_ids)) : [];
+
+        if (count($ids) === 0 && is_string($this->course_id) && $this->course_id !== '') {
+            $ids = [$this->course_id];
+        }
+
+        return array_values(array_unique($ids));
     }
 
     /**
@@ -143,6 +167,7 @@ class Coupon extends Model
     protected function casts(): array
     {
         return [
+            'course_ids' => 'array',
             'discount_value' => 'integer',
             'max_redemptions' => 'integer',
             'redemptions_count' => 'integer',

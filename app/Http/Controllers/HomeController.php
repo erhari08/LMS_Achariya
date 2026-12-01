@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Services\LessonStreamService;
 use App\Support\LandingCatalog;
 use Illuminate\Contracts\Support\Renderable;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 class HomeController extends Controller
@@ -21,7 +22,7 @@ class HomeController extends Controller
     /**
      * Show the authenticated learner LMS dashboard.
      */
-    public function index(): Renderable
+    public function index(Request $request): Renderable
     {
         $user = Auth::user();
         $isAdmin = $user?->isAdmin() ?? false;
@@ -40,13 +41,14 @@ class HomeController extends Controller
         $enrolledCourseIds = [];
 
         foreach ($enrollments as $enrollment) {
-            $course = LandingCatalog::findCourse($enrollment->course_id);
+            $course = LandingCatalog::findCourse($enrollment->course_id, includeDrafts: true);
             if ($course === null) {
                 continue;
             }
 
             $enrolledCourseIds[] = $course['id'];
             $firstModule = $course['curriculum'][0]['title'] ?? 'Module 1: Interactive Foundations';
+            $courseVideoSlug = $course['videoSlug'] ?? null;
 
             $enrolledTracks[] = [
                 'enrollment' => $enrollment,
@@ -56,7 +58,7 @@ class HomeController extends Controller
                 'nextLesson' => $enrollment->progress >= 100
                     ? 'Certificate Unlocked — Review Course'
                     : $firstModule,
-                'streamSlug' => $defaultSlug,
+                'streamSlug' => $courseVideoSlug ?: $defaultSlug,
             ];
         }
 
@@ -69,6 +71,8 @@ class HomeController extends Controller
             ? $user->orders()->latest('id')->take(6)->get()
             : collect();
 
+        $prefillRedeemCode = strtoupper(trim((string) ($request->query('redeem') ?: $request->session()->get('redeem_code', ''))));
+
         return view('home', [
             'readyStreams' => $readyStreams,
             'sourceVideos' => $sourceVideos,
@@ -77,6 +81,7 @@ class HomeController extends Controller
             'recommendedCourses' => array_slice($recommendedCourses, 0, 4),
             'allCatalogCourses' => $courses,
             'recentOrders' => $recentOrders,
+            'prefillRedeemCode' => $prefillRedeemCode,
         ]);
     }
 }

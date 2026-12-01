@@ -3,6 +3,7 @@
     $brandName = $appName === 'Laravel' ? 'EduPulse' : $appName;
     $categories = \App\Support\LandingCatalog::categories();
     $courses = \App\Support\LandingCatalog::courses();
+    $bundles = $bundles ?? \App\Support\LandingCatalog::publishedBundles();
     $testimonials = \App\Support\LandingCatalog::testimonials();
     $faqs = \App\Support\LandingCatalog::faqs();
     $enrolledCourseIds = $enrolledCourseIds ?? [];
@@ -11,10 +12,13 @@
         'userName' => auth()->user()?->name,
         'userEmail' => auth()->user()?->email,
         'enrolledCourseIds' => array_values($enrolledCourseIds),
+        'bundles' => $bundles,
         'routes' => [
             'validateCoupon' => route('coupons.validate'),
             'redeemCoupon' => route('coupons.redeem'),
+            'landingPurchase' => route('landing.purchase'),
             'checkoutShow' => route('checkout.show'),
+            'checkoutIntent' => route('checkout.intent'),
             'checkoutProcess' => route('checkout.process'),
             'home' => route('home'),
             'login' => route('login'),
@@ -64,6 +68,7 @@
             @include('landing.partials.catalog', [
                 'categories' => $categories,
                 'courses' => $courses,
+                'bundles' => $bundles,
                 'enrolledCourseIds' => $enrolledCourseIds,
             ])
 
