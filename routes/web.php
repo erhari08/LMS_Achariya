@@ -9,6 +9,7 @@ use App\Http\Controllers\CouponRedemptionController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LandingPurchaseController;
 use App\Http\Controllers\LessonStreamController;
+use App\Support\LandingCatalog;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 use ProtoneMedia\LaravelFFMpeg\Support\Hls;
@@ -18,23 +19,26 @@ Route::get('/', function () {
 
     return view('welcome', [
         'enrolledCourseIds' => $user ? $user->enrolledCourseIds() : [],
-        'bundles' => \App\Support\LandingCatalog::publishedBundles(),
+        'bundles' => LandingCatalog::publishedBundles(),
     ]);
 });
+
+Route::post('/landing/purchase', [LandingPurchaseController::class, 'purchase'])
+    ->middleware('auth')
+    ->name('landing.purchase');
+Route::get('/purchase/receipt/{orderNumber}', [LandingPurchaseController::class, 'receipt'])->name('landing.receipt');
+Route::get('/redeem/intent', [LandingPurchaseController::class, 'redeemIntent'])->name('redeem.intent');
 
 Auth::routes();
 
 Route::get('/home', [HomeController::class, 'index'])->name('home');
-
-Route::post('/landing/purchase', [LandingPurchaseController::class, 'purchase'])->name('landing.purchase');
-Route::get('/purchase/receipt/{orderNumber}', [LandingPurchaseController::class, 'receipt'])->name('landing.receipt');
-Route::get('/redeem/intent', [LandingPurchaseController::class, 'redeemIntent'])->name('redeem.intent');
 
 Route::post('/coupons/validate', [CouponRedemptionController::class, 'validateCode'])->name('coupons.validate');
 Route::post('/coupons/redeem', [CouponRedemptionController::class, 'redeem'])
     ->middleware('auth')
     ->name('coupons.redeem');
 
+Route::post('/checkout/auth', [CheckoutController::class, 'authenticate'])->name('checkout.auth');
 Route::get('/checkout/intent', [CheckoutController::class, 'intent'])->name('checkout.intent');
 Route::get('/checkout', [CheckoutController::class, 'show'])
     ->middleware('auth')

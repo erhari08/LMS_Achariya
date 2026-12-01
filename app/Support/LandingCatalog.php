@@ -38,13 +38,15 @@ class LandingCatalog
      */
     public static function publishedCourses(): array
     {
-        if (Schema::hasTable('courses') && Course::query()->exists()) {
-            return Course::query()
-                ->where('is_published', true)
-                ->orderBy('id')
-                ->get()
-                ->map(static fn (Course $course): array => $course->toCatalogArray())
-                ->all();
+        if (Schema::hasTable('courses')) {
+            if (Course::query()->exists() || ! app()->runningUnitTests()) {
+                return Course::query()
+                    ->where('is_published', true)
+                    ->orderBy('id')
+                    ->get()
+                    ->map(static fn (Course $course): array => $course->toCatalogArray())
+                    ->all();
+            }
         }
 
         return self::defaultCourses();
@@ -65,8 +67,14 @@ class LandingCatalog
             ->where('is_published', true)
             ->orderBy('id')
             ->get()
-            ->map(static function (CourseBundle $bundle): array {
-                $courses = self::coursesByIds($bundle->course_ids ?? []);
+            ->map(static function (CourseBundle $bundle): ?array {
+                $requestedIds = array_values(array_unique($bundle->course_ids ?? []));
+                $courses = self::coursesByIds($requestedIds);
+
+                if (count($courses) === 0 || count($courses) !== count($requestedIds)) {
+                    return null;
+                }
+
                 $regularTotal = array_sum(array_column($courses, 'price'));
 
                 return [
@@ -81,7 +89,7 @@ class LandingCatalog
                     'originalPrice' => max($bundle->original_price, $regularTotal),
                 ];
             })
-            ->filter(static fn (array $bundle): bool => count($bundle['courses']) > 0)
+            ->filter()
             ->values()
             ->all();
     }

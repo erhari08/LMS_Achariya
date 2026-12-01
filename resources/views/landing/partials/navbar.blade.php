@@ -1,28 +1,3 @@
-{{-- Announcement Strip --}}
-<div id="promo-banner" class="relative bg-gradient-to-r from-brand-950 via-brand-800 to-fuchsia-900 px-4 py-2.5 text-center text-xs font-medium text-white sm:text-sm">
-    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-3 gap-y-1 pr-8">
-        <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-amber-300 uppercase">
-            2026 Cohort Open
-        </span>
-        <span>
-            Unlock interactive courses + live 1:1 doubt solving up to <strong>60% off</strong>. Use code <code class="rounded bg-white/15 px-1.5 py-0.5 font-mono text-xs font-bold text-amber-200">LEARN20</code> for an extra 20% off.
-        </span>
-        <span class="inline-flex items-center gap-1 font-mono text-xs text-amber-200">
-            Ends in <span id="promo-countdown" class="font-bold">04:28:15</span>
-        </span>
-    </div>
-    <button
-        type="button"
-        id="dismiss-promo"
-        aria-label="Dismiss announcement"
-        class="absolute top-1/2 right-3 -translate-y-1/2 rounded-lg p-1 text-white/75 transition hover:bg-white/15 hover:text-white"
-    >
-        <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-        </svg>
-    </button>
-</div>
-
 {{-- Sticky Primary Navigation --}}
 <header class="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
     <div class="mx-auto flex h-18 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
@@ -107,14 +82,8 @@
 
         {{-- Right Links & Actions --}}
         <div class="flex items-center gap-2 sm:gap-3">
-            <a href="#interactive-lab" class="hidden rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:text-brand-700 xl:inline-flex">
-                60s Demo Lab
-            </a>
             <a href="#redeem-coupon" class="hidden rounded-xl px-3 py-2 text-sm font-semibold text-brand-700 transition hover:bg-brand-50 lg:inline-flex">
                 Redeem Code
-            </a>
-            <a href="#learning-path" class="hidden rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:text-brand-700 xl:inline-flex">
-                Study Planner
             </a>
 
             {{-- Learning Bag Button --}}
@@ -181,10 +150,8 @@
                 placeholder="Search courses..."
                 class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm focus:border-brand-500 focus:outline-none"
             />
-            <a href="#interactive-lab" class="rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-700 hover:bg-brand-50">60-Second Interactive Lab</a>
             <a href="#redeem-coupon" class="rounded-lg px-2 py-1.5 text-sm font-semibold text-brand-700 hover:bg-brand-50">Redeem Coupon Code</a>
-            <a href="#course-catalog" class="rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-700 hover:bg-brand-50">Explore Courses</a>
-            <a href="#learning-path" class="rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-700 hover:bg-brand-50">Study Path Planner</a>
+            <a href="#course-catalog" class="rounded-lg px-2 py-1.5 text-sm font-semibold text-slate-700 hover:bg-brand-50">Published Courses</a>
             <div class="flex items-center gap-2 pt-2">
                 @auth
                     <a href="{{ route('home') }}" class="flex-1 rounded-xl bg-brand-700 px-4 py-2.5 text-center text-sm font-semibold text-white">My Learning</a>

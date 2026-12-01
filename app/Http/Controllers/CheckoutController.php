@@ -3,11 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\Order;
+use App\Models\User;
 use App\Services\EnrollmentCheckoutService;
 use App\Support\LandingCatalog;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 
 class CheckoutController extends Controller
@@ -18,7 +22,77 @@ class CheckoutController extends Controller
     public function __construct(
         private readonly EnrollmentCheckoutService $checkout,
     ) {
-        $this->middleware('auth')->except('intent');
+        $this->middleware('auth')->except(['intent', 'authenticate']);
+    }
+
+    /**
+     * Log in or create a student account directly from Step 1 of checkout.
+     */
+    public function authenticate(Request $request): JsonResponse|RedirectResponse
+    {
+        if ($request->user() !== null) {
+            return response()->json([
+                'authenticated' => true,
+                'user' => [
+                    'name' => $request->user()->name,
+                    'email' => $request->user()->email,
+                ],
+                'csrf_token' => csrf_token(),
+            ]);
+        }
+
+        $mode = $request->input('mode') === 'login' ? 'login' : 'register';
+
+        if ($mode === 'login') {
+            $credentials = $request->validate([
+                'email' => ['required', 'string', 'email', 'max:255'],
+                'password' => ['required', 'string'],
+            ]);
+
+            if (! Auth::attempt($credentials, true)) {
+                return response()->json([
+                    'message' => 'Invalid email or password. Please try again or switch to Create Account.',
+                    'errors' => ['email' => ['Invalid email or password.']],
+                ], 422);
+            }
+
+            $request->session()->regenerate();
+            $user = $request->user();
+
+            return response()->json([
+                'authenticated' => true,
+                'user' => [
+                    'name' => $user?->name,
+                    'email' => $user?->email,
+                ],
+                'csrf_token' => csrf_token(),
+            ]);
+        }
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'password' => ['required', 'string', 'min:8'],
+        ]);
+
+        $user = User::query()->create([
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'role' => User::ROLE_STUDENT,
+            'password' => Hash::make($validated['password']),
+        ]);
+
+        Auth::login($user, true);
+        $request->session()->regenerate();
+
+        return response()->json([
+            'authenticated' => true,
+            'user' => [
+                'name' => $user->name,
+                'email' => $user->email,
+            ],
+            'csrf_token' => csrf_token(),
+        ], 201);
     }
 
     /**

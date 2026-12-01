@@ -79,7 +79,8 @@ class CourseManagementController extends Controller
             'publish_now' => ['nullable', 'boolean'],
         ]);
 
-        $slug = $this->uniqueCourseSlug($validated['slug'] ?: $validated['title']);
+        $slugSeed = ($validated['slug'] ?? '') !== '' ? $validated['slug'] : $validated['title'];
+        $slug = $this->uniqueCourseSlug($slugSeed);
 
         [$videoSlug, $videoWarning] = $this->resolveAttachedVideo(
             $request->file('video'),
@@ -100,12 +101,12 @@ class CourseManagementController extends Controller
             'category_label' => Course::CATEGORIES[$validated['category']],
             'level' => $validated['level'],
             'instructor' => $validated['instructor'],
-            'instructor_role' => $validated['instructor_role'] ?: 'Course Instructor',
+            'instructor_role' => ($validated['instructor_role'] ?? '') !== '' ? $validated['instructor_role'] : 'Course Instructor',
             'duration' => $validated['duration'],
             'lessons_count' => $validated['lessons_count'],
             'price' => $validated['price'],
             'original_price' => max($validated['original_price'], $validated['price']),
-            'badge' => $validated['badge'] ?: ($publishNow ? 'Published' : 'Draft'),
+            'badge' => ($validated['badge'] ?? '') !== '' ? $validated['badge'] : ($publishNow ? 'Published' : 'Draft'),
             'badge_tone' => $publishNow ? 'emerald' : 'amber',
             'illustration' => $this->illustrationForCategory($validated['category']),
             'video_slug' => $videoSlug,
@@ -189,12 +190,12 @@ class CourseManagementController extends Controller
             'category_label' => Course::CATEGORIES[$validated['category']],
             'level' => $validated['level'],
             'instructor' => $validated['instructor'],
-            'instructor_role' => $validated['instructor_role'] ?: 'Course Instructor',
+            'instructor_role' => ($validated['instructor_role'] ?? '') !== '' ? $validated['instructor_role'] : 'Course Instructor',
             'duration' => $validated['duration'],
             'lessons_count' => $validated['lessons_count'],
             'price' => $validated['price'],
             'original_price' => max($validated['original_price'], $validated['price']),
-            'badge' => $validated['badge'] ?: $course->badge,
+            'badge' => ($validated['badge'] ?? '') !== '' ? $validated['badge'] : $course->badge,
             'video_slug' => $videoSlug,
             'video_slugs' => $videoSlugs,
             'outcomes' => $this->parseOutcomes($validated['outcomes_text'] ?? null) ?: $course->outcomes,
@@ -269,7 +270,7 @@ class CourseManagementController extends Controller
             'slug' => $slug,
             'title' => $validated['title'],
             'subtitle' => $validated['subtitle'] ?? null,
-            'badge' => $validated['badge'] ?: 'Bundle Deal',
+            'badge' => ($validated['badge'] ?? '') !== '' ? $validated['badge'] : 'Bundle Deal',
             'course_ids' => $courseIds,
             'bundle_price' => $validated['bundle_price'],
             'original_price' => max($originalPrice, $validated['bundle_price']),

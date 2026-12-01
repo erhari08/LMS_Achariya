@@ -11,7 +11,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const configEl = document.getElementById('lms-landing-config');
     const landingConfig = configEl ? JSON.parse(configEl.textContent || '{}') : {};
     const enrolledSet = new Set(Array.isArray(landingConfig.enrolledCourseIds) ? landingConfig.enrolledCourseIds : []);
-    const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+    let csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
     const state = {
         category: 'all',
@@ -1244,8 +1244,114 @@ document.addEventListener('DOMContentLoaded', () => {
     const checkoutPaidMethodsWrap = document.getElementById('checkout-modal-paid-methods');
     const checkoutFreeBanner = document.getElementById('checkout-modal-free-banner');
     const checkoutSubmitBtn = document.getElementById('checkout-modal-submit-btn');
-    const checkoutLoginLink = document.getElementById('checkout-modal-login-link');
-    const checkoutRegisterLink = document.getElementById('checkout-modal-register-link');
+    const checkoutBundleInput = document.getElementById('checkout-modal-bundle-input');
+    const checkoutCouponHidden = document.getElementById('checkout-modal-coupon-hidden');
+    const checkoutStep1Badge = document.getElementById('checkout-step1-badge');
+    const checkoutStep1Done = document.getElementById('checkout-step1-done');
+    const checkoutStep1Guest = document.getElementById('checkout-step1-guest');
+    const checkoutStep2Lock = document.getElementById('checkout-step2-lock');
+    const checkoutStep2LockedMsg = document.getElementById('checkout-step2-locked-msg');
+    const checkoutFormEl = document.getElementById('landing-checkout-form');
+    const checkoutAuthNameWrap = document.getElementById('checkout-auth-name-wrap');
+    const checkoutAuthName = document.getElementById('checkout-auth-name');
+    const checkoutAuthEmail = document.getElementById('checkout-auth-email');
+    const checkoutAuthPassword = document.getElementById('checkout-auth-password');
+    const checkoutAuthError = document.getElementById('checkout-auth-error');
+    const checkoutAuthContinueBtn = document.getElementById('checkout-auth-continue-btn');
+    const bundlesList = Array.isArray(landingConfig.bundles) ? landingConfig.bundles : [];
+    const bundleById = new Map(bundlesList.map((b) => [String(b.id), b]));
+    let activeBundle = null;
+    let checkoutAuthMode = 'register';
+
+    document.querySelectorAll('[data-auth-tab]').forEach((tab) => {
+        tab.addEventListener('click', () => {
+            checkoutAuthMode = tab.getAttribute('data-auth-tab') === 'login' ? 'login' : 'register';
+            document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
+                const active = btn === tab;
+                btn.className = active
+                    ? 'checkout-auth-tab rounded-lg bg-brand-700 px-3 py-1.5 text-xs font-bold text-white transition'
+                    : 'checkout-auth-tab rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-brand-300';
+            });
+            checkoutAuthNameWrap?.classList.toggle('hidden', checkoutAuthMode === 'login');
+            checkoutAuthError?.classList.add('hidden');
+        });
+    });
+
+    function unlockCheckoutPaymentStep(user) {
+        landingConfig.authenticated = true;
+        if (user) {
+            const nameEl = document.getElementById('checkout-auth-user-name');
+            const emailEl = document.getElementById('checkout-auth-user-email');
+            const buyerNameInput = document.getElementById('modal-buyer-name');
+            const buyerEmailInput = document.getElementById('modal-buyer-email');
+            if (nameEl) nameEl.textContent = user.name || 'Student';
+            if (emailEl) emailEl.textContent = user.email || '';
+            if (buyerNameInput) buyerNameInput.value = user.name || 'Student';
+            if (buyerEmailInput) buyerEmailInput.value = user.email || '';
+        }
+
+        checkoutStep1Badge?.classList.remove('hidden');
+        checkoutStep1Done?.classList.remove('hidden');
+        checkoutStep1Guest?.classList.add('hidden');
+        checkoutStep2Lock?.classList.add('hidden');
+        checkoutStep2LockedMsg?.classList.add('hidden');
+        checkoutFormEl?.classList.remove('hidden');
+    }
+
+    checkoutAuthContinueBtn?.addEventListener('click', async () => {
+        const endpoint = landingConfig.routes?.checkoutAuth || '/checkout/auth';
+        const payload = {
+            mode: checkoutAuthMode,
+            name: checkoutAuthName?.value.trim() || '',
+            email: checkoutAuthEmail?.value.trim() || '',
+            password: checkoutAuthPassword?.value || '',
+        };
+
+        checkoutAuthError?.classList.add('hidden');
+        checkoutAuthContinueBtn.disabled = true;
+        const originalText = checkoutAuthContinueBtn.textContent;
+        checkoutAuthContinueBtn.textContent = 'Please wait...';
+
+        try {
+            const response = await fetch(endpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                },
+                body: JSON.stringify(payload),
+            });
+            const data = await response.json();
+
+            if (!response.ok || !data.authenticated) {
+                const firstErr = data?.errors ? Object.values(data.errors).flat()[0] : null;
+                if (checkoutAuthError) {
+                    checkoutAuthError.textContent = firstErr || data.message || 'Unable to continue. Please check your details.';
+                    checkoutAuthError.classList.remove('hidden');
+                }
+                return;
+            }
+
+            if (data.csrf_token) {
+                csrfToken = data.csrf_token;
+                document.querySelector('meta[name="csrf-token"]')?.setAttribute('content', csrfToken);
+                document.querySelectorAll('input[name="_token"]').forEach((el) => {
+                    el.value = csrfToken;
+                });
+            }
+
+            unlockCheckoutPaymentStep(data.user);
+        } catch {
+            if (checkoutAuthError) {
+                checkoutAuthError.textContent = 'Network error. Please try again.';
+                checkoutAuthError.classList.remove('hidden');
+            }
+        } finally {
+            checkoutAuthContinueBtn.disabled = false;
+            checkoutAuthContinueBtn.textContent = originalText;
+        }
+    });
 
     function selectModalPaymentMethod(method) {
         state.checkoutPaymentMethod = method;
@@ -1281,27 +1387,14 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    function syncGuestAuthLinks() {
-        const intentBase = landingConfig.routes?.checkoutIntent || '/checkout/intent';
-        const coursesParam = state.checkoutCourses.join(',');
-        const couponParam = state.checkoutCoupon?.valid ? state.checkoutCoupon.code : (checkoutCouponInput?.value.trim().toUpperCase() || '');
-
-        if (checkoutLoginLink) {
-            const p = new URLSearchParams({ mode: 'login', courses: coursesParam });
-            if (couponParam) p.set('coupon', couponParam);
-            checkoutLoginLink.setAttribute('href', `${intentBase}?${p.toString()}`);
-        }
-        if (checkoutRegisterLink) {
-            const p = new URLSearchParams({ mode: 'register', courses: coursesParam });
-            if (couponParam) p.set('coupon', couponParam);
-            checkoutRegisterLink.setAttribute('href', `${intentBase}?${p.toString()}`);
-        }
-    }
-
     function renderCheckoutModalSummary() {
         if (!checkoutCourseInputs || !checkoutItemsContainer) return;
         checkoutCourseInputs.replaceChildren();
         checkoutItemsContainer.replaceChildren();
+
+        if (checkoutBundleInput) {
+            checkoutBundleInput.value = activeBundle ? String(activeBundle.id) : '';
+        }
 
         let subtotal = 0;
         state.checkoutCourses.forEach((courseId) => {
@@ -1327,8 +1420,16 @@ document.addEventListener('DOMContentLoaded', () => {
             checkoutItemsContainer.appendChild(row);
         });
 
+        if (activeBundle) {
+            subtotal = Number(activeBundle.bundlePrice || subtotal);
+        }
+
         const discount = state.checkoutCoupon?.valid ? Number(state.checkoutCoupon.discount || 0) : 0;
         const total = Math.max(0, subtotal - discount);
+
+        if (checkoutCouponHidden) {
+            checkoutCouponHidden.value = state.checkoutCoupon?.valid ? state.checkoutCoupon.code : '';
+        }
 
         if (checkoutSubtotalEl) checkoutSubtotalEl.textContent = `$${subtotal.toFixed(2)}`;
         if (checkoutDiscountEl) checkoutDiscountEl.textContent = `-$${discount.toFixed(2)}`;
@@ -1342,11 +1443,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (checkoutSubmitBtn) {
             checkoutSubmitBtn.textContent = isFree
-                ? 'Redeem Coupon & Enroll Free →'
-                : `Pay $${total.toFixed(2)} & Enroll →`;
+                ? 'Generate Free Redeem Code →'
+                : `Pay $${total.toFixed(2)} & Get Redeem Code →`;
         }
-
-        syncGuestAuthLinks();
     }
 
     async function applyCheckoutModalCoupon(code) {
@@ -1380,10 +1479,13 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    async function openCheckoutModal(courseIds, initialCoupon = '') {
-        state.checkoutCourses = courseIds.filter((id) => courseById.has(id) && !enrolledSet.has(id));
+    async function openCheckoutModal(courseIds, initialCoupon = '', bundle = null) {
+        activeBundle = bundle;
+        state.checkoutCourses = bundle
+            ? (bundle.courseIds || []).filter((id) => courseById.has(id))
+            : courseIds.filter((id) => courseById.has(id));
+
         if (state.checkoutCourses.length === 0) {
-            window.location.href = `${landingConfig.routes?.home || '/home'}#my-courses`;
             return;
         }
 
@@ -1401,6 +1503,15 @@ document.addEventListener('DOMContentLoaded', () => {
             await applyCheckoutModalCoupon(initialCoupon);
         }
     }
+
+    document.querySelectorAll('[data-buy-bundle]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+            const bundle = bundleById.get(String(btn.getAttribute('data-buy-bundle') || ''));
+            if (bundle) {
+                openCheckoutModal(bundle.courseIds || [], '', bundle);
+            }
+        });
+    });
 
     document.getElementById('close-checkout-modal')?.addEventListener('click', () => {
         checkoutModal?.classList.add('hidden');

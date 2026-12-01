@@ -212,14 +212,21 @@
         </div>
 
         {{-- Course Grid --}}
-        <div id="course-grid" class="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
-            @foreach ($courses as $course)
-                <x-course-card
-                    :course="$course"
-                    :enrolled="in_array($course['id'], $enrolledCourseIds ?? [], true)"
-                />
-            @endforeach
-        </div>
+        @if (count($courses) > 0)
+            <div id="course-grid" class="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
+                @foreach ($courses as $course)
+                    <x-course-card
+                        :course="$course"
+                        :enrolled="in_array($course['id'], $enrolledCourseIds ?? [], true)"
+                    />
+                @endforeach
+            </div>
+        @else
+            <div class="mt-8 rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+                <p class="text-base font-bold text-slate-900">No published courses available right now</p>
+                <p class="mt-1 text-sm text-slate-500">Courses will appear here once an administrator publishes them.</p>
+            </div>
+        @endif
 
         {{-- Empty Filter State --}}
         <div id="catalog-empty-state" class="mt-8 hidden rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
