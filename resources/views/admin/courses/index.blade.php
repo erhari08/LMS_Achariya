@@ -77,6 +77,7 @@
                         <tr class="border-b border-slate-200 text-[11px] font-bold tracking-wider text-slate-400 uppercase">
                             <th class="py-2.5 pr-3">Course</th>
                             <th class="py-2.5 px-3">Video</th>
+                            <th class="py-2.5 px-3">Redeem Code</th>
                             <th class="py-2.5 px-3">Price</th>
                             <th class="py-2.5 px-3">Status</th>
                             <th class="py-2.5 pl-3 text-right">Actions</th>
@@ -90,12 +91,40 @@
                                     <p class="font-mono text-[11px] text-slate-400">{{ $course->slug }}</p>
                                 </td>
                                 <td class="py-3 px-3">
+                                    @php
+                                        $unitTotal = $course->units->count();
+                                        $lessonTotal = $course->units->sum(fn ($u) => $u->lessons->count());
+                                    @endphp
+                                    @if ($unitTotal > 0)
+                                        <p class="font-bold text-slate-800">{{ $unitTotal }} {{ $unitTotal === 1 ? 'Unit' : 'Units' }} &bull; {{ $lessonTotal }} {{ $lessonTotal === 1 ? 'Video' : 'Videos' }}</p>
+                                    @endif
                                     @if ($course->video_slug)
-                                        <a href="{{ route('lessons.watch', ['slug' => $course->video_slug]) }}" class="rounded-md bg-sky-50 px-2 py-0.5 font-mono text-[11px] font-bold text-sky-800 hover:underline">
+                                        <a href="{{ route('courses.learn', ['course' => $course->slug]) }}" class="mt-0.5 inline-flex rounded-md bg-sky-50 px-2 py-0.5 font-mono text-[11px] font-bold text-sky-800 hover:underline">
                                             {{ $course->video_slug }}
                                         </a>
                                     @else
                                         <span class="text-[11px] text-slate-400">No video linked</span>
+                                    @endif
+                                </td>
+                                <td class="py-3 px-3">
+                                    @if ($course->redeem_code)
+                                        <div class="flex items-center gap-1.5">
+                                            <code class="rounded-md bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-extrabold text-amber-900 border border-amber-200">{{ $course->redeem_code }}</code>
+                                            <button
+                                                type="button"
+                                                data-copy-code="{{ $course->redeem_code }}"
+                                                class="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-slate-600 hover:border-brand-300 hover:text-brand-700"
+                                            >
+                                                Copy
+                                            </button>
+                                        </div>
+                                        @if ($course->redeemCoupon)
+                                            <p class="mt-0.5 text-[10px] text-slate-400">
+                                                {{ $course->redeemCoupon->redemptions_count }}{{ $course->redeemCoupon->max_redemptions ? ' / '.$course->redeemCoupon->max_redemptions : '' }} redeemed
+                                            </p>
+                                        @endif
+                                    @else
+                                        <span class="text-[11px] text-slate-400">None</span>
                                     @endif
                                 </td>
                                 <td class="py-3 px-3 font-bold text-slate-900">${{ $course->price }}</td>
@@ -130,7 +159,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="5" class="py-8 text-center text-xs text-slate-500">No courses in database yet. Create your first course on the right!</td>
+                                <td colspan="6" class="py-8 text-center text-xs text-slate-500">No courses in database yet. Create your first course on the right!</td>
                             </tr>
                         @endforelse
                     </tbody>
@@ -200,29 +229,144 @@
                     </div>
                 </div>
 
-                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-2.5">
-                    <p class="text-[11px] font-bold tracking-wider text-slate-600 uppercase">Attach or Upload Course Video</p>
-
-                    <div>
-                        <label for="course-existing-video" class="block text-[11px] font-bold text-slate-700">Select Existing Video</label>
-                        <select id="course-existing-video" name="existing_video_slug" class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800">
-                            <option value="">-- None (or upload a video below) --</option>
-                            @foreach ($playableLessons as $lesson)
-                                <option value="{{ $lesson['slug'] }}" {{ old('existing_video_slug') === $lesson['slug'] ? 'selected' : '' }}>
-                                    {{ $lesson['label'] }}
-                                </option>
-                            @endforeach
-                        </select>
+                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <p class="text-[11px] font-bold tracking-wider text-slate-700 uppercase">Course Units &amp; Lesson Videos</p>
+                            <p class="text-[11px] text-slate-500">Add multiple units, descriptions, and videos per unit.</p>
+                        </div>
+                        <button
+                            type="button"
+                            id="add-unit-builder-btn"
+                            class="rounded-lg bg-brand-700 px-2.5 py-1 text-[11px] font-bold text-white transition hover:bg-brand-800"
+                        >
+                            + Add Unit
+                        </button>
                     </div>
 
-                    <div>
-                        <label for="course-upload-video" class="block text-[11px] font-bold text-slate-700">Or Upload New Video (MP4/MOV/WEBM)</label>
-                        <input id="course-upload-video" name="video" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska" class="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 file:mr-2 file:rounded-lg file:border-0 file:bg-brand-700 file:px-2.5 file:py-1 file:text-[11px] file:font-bold file:text-white" />
+                    <div id="course-units-builder" class="space-y-3">
+                        <div class="unit-builder-card rounded-2xl border border-slate-200 bg-white p-3 space-y-2.5" data-unit-index="0">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[11px] font-extrabold tracking-wide text-brand-700 uppercase">Unit 1</span>
+                                <button type="button" class="add-lesson-to-unit-btn rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700 hover:bg-brand-100">
+                                    + Add Video Lesson
+                                </button>
+                            </div>
+                            <input
+                                name="units[0][title]"
+                                type="text"
+                                placeholder="Unit Title (e.g. Unit 1: Core Foundations)"
+                                class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold focus:border-brand-500 focus:bg-white focus:outline-none"
+                            />
+                            <textarea
+                                name="units[0][description]"
+                                rows="2"
+                                placeholder="Unit description (what students will learn in this unit)..."
+                                class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs focus:border-brand-500 focus:bg-white focus:outline-none"
+                            ></textarea>
+
+                            <div class="unit-lessons-list space-y-2">
+                                <div class="lesson-builder-row rounded-xl border border-slate-100 bg-slate-50 p-2.5 space-y-2" data-lesson-index="0">
+                                    <div class="flex items-center justify-between">
+                                        <span class="text-[10px] font-bold text-slate-500 uppercase">Lesson 1</span>
+                                    </div>
+                                    <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                                        <input
+                                            name="units[0][lessons][0][title]"
+                                            type="text"
+                                            placeholder="Lesson title"
+                                            class="sm:col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-brand-500 focus:outline-none"
+                                        />
+                                        <input
+                                            name="units[0][lessons][0][duration]"
+                                            type="text"
+                                            value="12m 00s"
+                                            placeholder="Duration"
+                                            class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-brand-500 focus:outline-none"
+                                        />
+                                    </div>
+                                    <textarea
+                                        name="units[0][lessons][0][description]"
+                                        rows="2"
+                                        placeholder="Lesson video description & key topics..."
+                                        class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-brand-500 focus:outline-none"
+                                    ></textarea>
+                                    <select name="units[0][lessons][0][existing_video_slug]" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800">
+                                        <option value="">-- Select existing video or upload below --</option>
+                                        @foreach ($playableLessons as $lesson)
+                                            <option value="{{ $lesson['slug'] }}">{{ $lesson['label'] }}</option>
+                                        @endforeach
+                                    </select>
+                                    <input
+                                        name="units[0][lessons][0][video]"
+                                        type="file"
+                                        accept="video/mp4,video/quicktime,video/webm,video/x-matroska"
+                                        class="block w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-700 file:mr-2 file:rounded-md file:border-0 file:bg-brand-700 file:px-2 file:py-0.5 file:text-[10px] file:font-bold file:text-white"
+                                    />
+                                    <div class="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
+                                        <label class="flex items-center gap-1.5">
+                                            <input type="checkbox" name="units[0][lessons][0][transcode_now]" value="1" class="h-3.5 w-3.5 rounded accent-brand-700" />
+                                            <span>Transcode HLS</span>
+                                        </label>
+                                        <label class="flex items-center gap-1.5">
+                                            <input type="checkbox" name="units[0][lessons][0][is_free_preview]" value="1" checked class="h-3.5 w-3.5 rounded accent-emerald-600" />
+                                            <span>Free Preview</span>
+                                        </label>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="rounded-2xl border border-amber-200 bg-amber-50/70 p-3.5 space-y-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <p class="text-[11px] font-bold tracking-wider text-amber-900 uppercase">Student Redeem Code</p>
+                        <button
+                            type="button"
+                            id="generate-course-redeem-btn"
+                            class="rounded-lg bg-amber-400 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 transition hover:bg-amber-300"
+                        >
+                            Auto-Generate
+                        </button>
                     </div>
 
+                    <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                        <div class="sm:col-span-2">
+                            <label for="course-redeem-code" class="block text-[11px] font-bold text-slate-700">Manual or Generated Code</label>
+                            <input
+                                id="course-redeem-code"
+                                name="redeem_code"
+                                type="text"
+                                value="{{ old('redeem_code') }}"
+                                placeholder="Leave blank to auto-generate or type e.g. LEARN100"
+                                class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs font-bold uppercase focus:border-brand-500 focus:outline-none"
+                            />
+                        </div>
+                        <div>
+                            <label for="course-redeem-max" class="block text-[11px] font-bold text-slate-700">Max Uses</label>
+                            <input
+                                id="course-redeem-max"
+                                name="redeem_max_uses"
+                                type="number"
+                                min="1"
+                                value="{{ old('redeem_max_uses') }}"
+                                placeholder="Unlimited"
+                                class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:border-brand-500 focus:outline-none"
+                            />
+                        </div>
+                    </div>
+
+                    <input type="hidden" name="auto_generate_redeem_code" value="0" />
                     <label class="flex items-center gap-2 text-xs font-semibold text-slate-700">
-                        <input type="checkbox" name="transcode_now" value="1" class="h-4 w-4 rounded accent-brand-700" />
-                        <span>Transcode uploaded video to HLS immediately</span>
+                        <input
+                            type="checkbox"
+                            name="auto_generate_redeem_code"
+                            value="1"
+                            {{ old('auto_generate_redeem_code', '1') === '1' ? 'checked' : '' }}
+                            class="h-4 w-4 rounded accent-brand-700"
+                        />
+                        <span>Auto-generate unique redeem code if left blank</span>
                     </label>
                 </div>
 
@@ -339,3 +483,120 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const redeemInput = document.getElementById('course-redeem-code');
+    const generateBtn = document.getElementById('generate-course-redeem-btn');
+
+    function buildRandomCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        const chunk = () => Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+        return `CRS-${chunk()}-${chunk()}`;
+    }
+
+    generateBtn?.addEventListener('click', () => {
+        if (redeemInput) {
+            redeemInput.value = buildRandomCode();
+            redeemInput.focus();
+        }
+    });
+
+    redeemInput?.addEventListener('input', () => {
+        redeemInput.value = redeemInput.value.toUpperCase();
+    });
+
+    document.querySelectorAll('[data-copy-code]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+            const code = btn.getAttribute('data-copy-code');
+            if (!code) return;
+            try {
+                await navigator.clipboard.writeText(code);
+                const prev = btn.textContent;
+                btn.textContent = 'Copied!';
+                setTimeout(() => { btn.textContent = prev; }, 1500);
+            } catch {
+                // Fallback ignored
+            }
+        });
+    });
+
+    const unitsContainer = document.getElementById('course-units-builder');
+    const addUnitBtn = document.getElementById('add-unit-builder-btn');
+    const existingVideoSelect = unitsContainer?.querySelector('select');
+    const videoOptionsHtml = existingVideoSelect ? existingVideoSelect.innerHTML : '<option value="">-- Select existing video or upload below --</option>';
+    let nextUnitIndex = 1;
+
+    function createLessonRow(unitIdx, lessonIdx) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'lesson-builder-row rounded-xl border border-slate-100 bg-slate-50 p-2.5 space-y-2';
+        wrapper.dataset.lessonIndex = String(lessonIdx);
+        wrapper.innerHTML = `
+            <div class="flex items-center justify-between">
+                <span class="text-[10px] font-bold text-slate-500 uppercase">Lesson ${lessonIdx + 1}</span>
+                <button type="button" class="remove-builder-item text-[10px] font-bold text-rose-600 hover:underline">Remove</button>
+            </div>
+            <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <input name="units[${unitIdx}][lessons][${lessonIdx}][title]" type="text" placeholder="Lesson title" class="sm:col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-brand-500 focus:outline-none" />
+                <input name="units[${unitIdx}][lessons][${lessonIdx}][duration]" type="text" value="12m 00s" placeholder="Duration" class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-brand-500 focus:outline-none" />
+            </div>
+            <textarea name="units[${unitIdx}][lessons][${lessonIdx}][description]" rows="2" placeholder="Lesson video description & key topics..." class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-brand-500 focus:outline-none"></textarea>
+            <select name="units[${unitIdx}][lessons][${lessonIdx}][existing_video_slug]" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800">${videoOptionsHtml}</select>
+            <input name="units[${unitIdx}][lessons][${lessonIdx}][video]" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska" class="block w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-700 file:mr-2 file:rounded-md file:border-0 file:bg-brand-700 file:px-2 file:py-0.5 file:text-[10px] file:font-bold file:text-white" />
+            <div class="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
+                <label class="flex items-center gap-1.5">
+                    <input type="checkbox" name="units[${unitIdx}][lessons][${lessonIdx}][transcode_now]" value="1" class="h-3.5 w-3.5 rounded accent-brand-700" />
+                    <span>Transcode HLS</span>
+                </label>
+                <label class="flex items-center gap-1.5">
+                    <input type="checkbox" name="units[${unitIdx}][lessons][${lessonIdx}][is_free_preview]" value="1" class="h-3.5 w-3.5 rounded accent-emerald-600" />
+                    <span>Free Preview</span>
+                </label>
+            </div>
+        `;
+        return wrapper;
+    }
+
+    unitsContainer?.addEventListener('click', (event) => {
+        const target = event.target;
+        if (!(target instanceof HTMLElement)) return;
+
+        if (target.classList.contains('add-lesson-to-unit-btn')) {
+            const unitCard = target.closest('.unit-builder-card');
+            const lessonsList = unitCard?.querySelector('.unit-lessons-list');
+            const unitIdx = unitCard?.getAttribute('data-unit-index');
+            if (!lessonsList || unitIdx === null || unitIdx === undefined) return;
+            const lessonIdx = lessonsList.querySelectorAll('.lesson-builder-row').length;
+            lessonsList.appendChild(createLessonRow(unitIdx, lessonIdx));
+        }
+
+        if (target.classList.contains('remove-builder-item')) {
+            target.closest('.lesson-builder-row, .unit-builder-card')?.remove();
+        }
+    });
+
+    addUnitBtn?.addEventListener('click', () => {
+        if (!unitsContainer) return;
+        const unitIdx = nextUnitIndex++;
+        const card = document.createElement('div');
+        card.className = 'unit-builder-card rounded-2xl border border-slate-200 bg-white p-3 space-y-2.5';
+        card.dataset.unitIndex = String(unitIdx);
+        card.innerHTML = `
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-extrabold tracking-wide text-brand-700 uppercase">Unit ${unitIdx + 1}</span>
+                <div class="flex items-center gap-2">
+                    <button type="button" class="add-lesson-to-unit-btn rounded-md border border-brand-200 bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700 hover:bg-brand-100">+ Add Video Lesson</button>
+                    <button type="button" class="remove-builder-item text-[10px] font-bold text-rose-600 hover:underline">Remove Unit</button>
+                </div>
+            </div>
+            <input name="units[${unitIdx}][title]" type="text" placeholder="Unit Title (e.g. Unit ${unitIdx + 1}: Advanced Concepts)" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold focus:border-brand-500 focus:bg-white focus:outline-none" />
+            <textarea name="units[${unitIdx}][description]" rows="2" placeholder="Unit description (what students will learn in this unit)..." class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs focus:border-brand-500 focus:bg-white focus:outline-none"></textarea>
+            <div class="unit-lessons-list space-y-2"></div>
+        `;
+        card.querySelector('.unit-lessons-list')?.appendChild(createLessonRow(unitIdx, 0));
+        unitsContainer.appendChild(card);
+    });
+});
+</script>
+@endpush

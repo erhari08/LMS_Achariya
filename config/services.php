@@ -47,4 +47,10 @@ return [
         'redirect' => env('GITHUB_REDIRECT_URI', env('APP_URL').'/auth/github/callback'),
     ],
 
+    'razorpay' => [
+        'key_id' => env('RAZORPAY_KEY_ID', env('RAZORPAY_KEY')),
+        'key_secret' => env('RAZORPAY_KEY_SECRET', env('RAZORPAY_SECRET')),
+        'currency' => env('RAZORPAY_CURRENCY', 'INR'),
+    ],
+
 ];

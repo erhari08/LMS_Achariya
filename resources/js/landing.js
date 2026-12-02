@@ -823,18 +823,72 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const curriculumEl = document.getElementById('preview-modal-curriculum');
         curriculumEl.replaceChildren();
-        course.curriculum.forEach((mod) => {
-            const row = document.createElement('div');
-            row.className = 'flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs';
-            const title = document.createElement('span');
-            title.className = 'font-bold text-slate-800';
-            title.textContent = mod.title;
-            const meta = document.createElement('span');
-            meta.className = 'shrink-0 text-slate-500';
-            meta.textContent = mod.meta;
-            row.append(title, meta);
-            curriculumEl.appendChild(row);
-        });
+        if (Array.isArray(course.units) && course.units.length > 0) {
+            course.units.forEach((unit, unitIdx) => {
+                const box = document.createElement('div');
+                box.className = 'rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs space-y-2';
+
+                const header = document.createElement('div');
+                header.className = 'flex items-center justify-between gap-2';
+                const title = document.createElement('span');
+                title.className = 'font-extrabold text-slate-900';
+                title.textContent = `Unit ${unitIdx + 1}: ${unit.title}`;
+                const meta = document.createElement('span');
+                meta.className = 'shrink-0 text-[11px] font-semibold text-slate-500';
+                const lessonCount = Array.isArray(unit.lessons) ? unit.lessons.length : 0;
+                meta.textContent = `${lessonCount} ${lessonCount === 1 ? 'lesson' : 'lessons'}`;
+                header.append(title, meta);
+                box.appendChild(header);
+
+                if (unit.description) {
+                    const desc = document.createElement('p');
+                    desc.className = 'text-[11px] text-slate-600';
+                    desc.textContent = unit.description;
+                    box.appendChild(desc);
+                }
+
+                if (Array.isArray(unit.lessons) && unit.lessons.length > 0) {
+                    const list = document.createElement('ul');
+                    list.className = 'space-y-1 border-t border-slate-200/80 pt-2';
+                    unit.lessons.forEach((lesson) => {
+                        const li = document.createElement('li');
+                        li.className = 'flex items-start justify-between gap-2 text-[11px]';
+                        const lLeft = document.createElement('div');
+                        const lTitle = document.createElement('p');
+                        lTitle.className = 'font-semibold text-slate-800';
+                        lTitle.textContent = `▶ ${lesson.title}`;
+                        lLeft.appendChild(lTitle);
+                        if (lesson.description) {
+                            const lDesc = document.createElement('p');
+                            lDesc.className = 'text-slate-500';
+                            lDesc.textContent = lesson.description;
+                            lLeft.appendChild(lDesc);
+                        }
+                        const lDur = document.createElement('span');
+                        lDur.className = 'shrink-0 font-mono text-slate-400';
+                        lDur.textContent = lesson.duration || '';
+                        li.append(lLeft, lDur);
+                        list.appendChild(li);
+                    });
+                    box.appendChild(list);
+                }
+
+                curriculumEl.appendChild(box);
+            });
+        } else {
+            course.curriculum.forEach((mod) => {
+                const row = document.createElement('div');
+                row.className = 'flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs';
+                const title = document.createElement('span');
+                title.className = 'font-bold text-slate-800';
+                title.textContent = mod.title;
+                const meta = document.createElement('span');
+                meta.className = 'shrink-0 text-slate-500';
+                meta.textContent = mod.meta;
+                row.append(title, meta);
+                curriculumEl.appendChild(row);
+            });
+        }
 
         updatePreviewBagButton();
         previewModal.classList.remove('hidden');
@@ -1353,23 +1407,142 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
+    const checkoutPayError = document.getElementById('checkout-pay-error');
+
     function selectModalPaymentMethod(method) {
         state.checkoutPaymentMethod = method;
         if (checkoutPaymentMethodInput) {
             checkoutPaymentMethodInput.value = method;
         }
+        checkoutPayError?.classList.add('hidden');
 
         document.querySelectorAll('[data-modal-pay-method]').forEach((tab) => {
             const active = tab.getAttribute('data-modal-pay-method') === method;
             tab.className = active
-                ? 'modal-pay-tab rounded-xl border border-brand-600 bg-brand-50 px-3 py-2.5 text-center text-xs font-bold text-brand-800 transition'
-                : 'modal-pay-tab rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-center text-xs font-semibold text-slate-700 transition hover:border-brand-300';
+                ? 'modal-pay-tab rounded-xl border border-brand-600 bg-brand-50 px-2.5 py-2.5 text-center text-xs font-bold text-brand-800 transition'
+                : 'modal-pay-tab rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 text-center text-xs font-semibold text-slate-700 transition hover:border-brand-300';
         });
 
         document.querySelectorAll('.modal-pay-panel').forEach((panel) => {
             panel.classList.toggle('hidden', panel.id !== `modal-pay-panel-${method}`);
         });
     }
+
+    function showCheckoutPayError(message) {
+        if (!checkoutPayError) return;
+        checkoutPayError.textContent = message;
+        checkoutPayError.classList.remove('hidden');
+    }
+
+    checkoutFormEl?.addEventListener('submit', async (e) => {
+        const currentMethod = checkoutPaymentMethodInput?.value || state.checkoutPaymentMethod;
+        if (currentMethod !== 'razorpay') {
+            return;
+        }
+
+        e.preventDefault();
+        checkoutPayError?.classList.add('hidden');
+
+        if (!window.Razorpay) {
+            showCheckoutPayError('Razorpay checkout script failed to load. Please refresh or choose another payment method.');
+            return;
+        }
+
+        const orderEndpoint = landingConfig.routes?.razorpayOrder || '/razorpay/order';
+        const verifyEndpoint = landingConfig.routes?.razorpayVerify || '/razorpay/verify';
+        const couponCode = checkoutCouponHidden?.value || '';
+
+        if (checkoutSubmitBtn) {
+            checkoutSubmitBtn.disabled = true;
+            checkoutSubmitBtn.textContent = 'Opening Razorpay...';
+        }
+
+        try {
+            const orderRes = await fetch(orderEndpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-TOKEN': csrfToken,
+                },
+                body: JSON.stringify({
+                    bundle_id: activeBundle ? activeBundle.id : null,
+                    course_ids: state.checkoutCourses,
+                    coupon_code: couponCode || null,
+                }),
+            });
+            const orderData = await orderRes.json();
+
+            if (!orderRes.ok) {
+                showCheckoutPayError(orderData.message || 'Unable to start Razorpay checkout.');
+                renderCheckoutModalSummary();
+                return;
+            }
+
+            if (orderData.free_unlock) {
+                checkoutPaymentMethodInput.value = 'coupon_free';
+                checkoutFormEl.submit();
+                return;
+            }
+
+            const rzp = new window.Razorpay({
+                key: orderData.key_id,
+                amount: orderData.amount,
+                currency: orderData.currency,
+                name: orderData.name,
+                description: orderData.description,
+                order_id: orderData.order_id,
+                prefill: orderData.prefill || {},
+                handler: async (rzpResponse) => {
+                    try {
+                        const verifyRes = await fetch(verifyEndpoint, {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json',
+                                Accept: 'application/json',
+                                'X-CSRF-TOKEN': csrfToken,
+                            },
+                            body: JSON.stringify({
+                                razorpay_order_id: rzpResponse.razorpay_order_id,
+                                razorpay_payment_id: rzpResponse.razorpay_payment_id,
+                                razorpay_signature: rzpResponse.razorpay_signature,
+                                bundle_id: activeBundle ? activeBundle.id : null,
+                                course_ids: state.checkoutCourses,
+                                coupon_code: couponCode || null,
+                            }),
+                        });
+                        const verifyData = await verifyRes.json();
+
+                        if (!verifyRes.ok || !verifyData.verified) {
+                            showCheckoutPayError(verifyData.message || 'Payment verification failed.');
+                            renderCheckoutModalSummary();
+                            return;
+                        }
+
+                        saveStorage('edupulse_cart', []);
+                        window.location.href = verifyData.redirect_url;
+                    } catch {
+                        showCheckoutPayError('Unable to verify Razorpay payment. Please contact support.');
+                        renderCheckoutModalSummary();
+                    }
+                },
+                modal: {
+                    ondismiss: () => {
+                        renderCheckoutModalSummary();
+                    },
+                },
+            });
+
+            rzp.open();
+        } catch {
+            showCheckoutPayError('Network error while connecting to Razorpay.');
+            renderCheckoutModalSummary();
+        } finally {
+            if (checkoutSubmitBtn) {
+                checkoutSubmitBtn.disabled = false;
+            }
+        }
+    });
 
     document.querySelectorAll('[data-modal-pay-method]').forEach((tab) => {
         tab.addEventListener('click', () => {
@@ -1493,7 +1666,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (checkoutCouponInput) checkoutCouponInput.value = initialCoupon;
         if (checkoutCouponMsg) checkoutCouponMsg.classList.add('hidden');
 
-        selectModalPaymentMethod('card');
+        selectModalPaymentMethod('razorpay');
         renderCheckoutModalSummary();
 
         checkoutModal?.classList.remove('hidden');

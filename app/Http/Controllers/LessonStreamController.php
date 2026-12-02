@@ -6,9 +6,11 @@ use App\Services\LessonStreamService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class LessonStreamController extends Controller
@@ -52,21 +54,112 @@ class LessonStreamController extends Controller
     }
 
     /**
-     * Serve a protected raw video file directly with HTTP range support.
+     * Serve a protected raw video file directly with HTTP range support, or redirect to a presigned S3/MinIO URL.
      */
-    public function raw(Request $request, string $slug): BinaryFileResponse
+    public function raw(Request $request, string $slug): BinaryFileResponse|StreamedResponse|RedirectResponse|Response
     {
         abort_unless($request->hasValidSignature(), 403);
 
         $relativePath = $this->streams->findRawVideoPath($slug);
         abort_unless($relativePath !== null, 404, 'Lesson video not found.');
 
-        $absolutePath = $this->streams->rawVideoAbsolutePath($relativePath);
+        if (! $this->streams->isLocalStreamDisk()) {
+            return redirect()->away($this->streams->temporaryRawVideoUrl($relativePath));
+        }
 
-        return response()->file($absolutePath, [
+        $absolutePath = $this->streams->rawVideoAbsolutePath($relativePath);
+        $headers = [
             'Content-Disposition' => 'inline; filename="'.basename($relativePath).'"',
             'Cache-Control' => 'private, max-age=3600',
+        ];
+
+        if (is_readable($absolutePath)) {
+            return response()->file($absolutePath, $headers);
+        }
+
+        return $this->streamRangeResponse($request, $absolutePath, $relativePath, $headers);
+    }
+
+    /**
+     * Stream a video file with HTTP byte-range support when Windows ACLs make is_readable() return false.
+     *
+     * @param  array<string, string>  $baseHeaders
+     */
+    private function streamRangeResponse(
+        Request $request,
+        string $absolutePath,
+        string $relativePath,
+        array $baseHeaders,
+    ): StreamedResponse|Response {
+        $size = @filesize($absolutePath);
+        abort_if($size === false, 404, 'Lesson video could not be read.');
+
+        $extension = strtolower(pathinfo($relativePath, PATHINFO_EXTENSION));
+        $mimeType = match ($extension) {
+            'mp4' => 'video/mp4',
+            'webm' => 'video/webm',
+            'mov' => 'video/quicktime',
+            'mkv' => 'video/x-matroska',
+            default => 'application/octet-stream',
+        };
+
+        $start = 0;
+        $end = max(0, $size - 1);
+        $status = 200;
+        $rangeHeader = $request->header('Range');
+
+        $headers = array_merge($baseHeaders, [
+            'Content-Type' => $mimeType,
+            'Accept-Ranges' => 'bytes',
         ]);
+
+        if (is_string($rangeHeader) && preg_match('/bytes=(\d*)-(\d*)/i', $rangeHeader, $matches)) {
+            if ($matches[1] === '' && $matches[2] !== '') {
+                $suffixLength = (int) $matches[2];
+                $start = max(0, $size - $suffixLength);
+            } else {
+                $start = (int) $matches[1];
+                if ($matches[2] !== '') {
+                    $end = min($end, (int) $matches[2]);
+                }
+            }
+
+            if ($start > $end || $start >= $size) {
+                return response('', 416, ['Content-Range' => "bytes */{$size}"]);
+            }
+
+            $status = 206;
+            $headers['Content-Range'] = "bytes {$start}-{$end}/{$size}";
+        }
+
+        $length = $size === 0 ? 0 : ($end - $start + 1);
+        $headers['Content-Length'] = (string) $length;
+
+        return response()->stream(function () use ($absolutePath, $start, $length): void {
+            $handle = @fopen($absolutePath, 'rb');
+            if ($handle === false) {
+                return;
+            }
+
+            try {
+                if ($start > 0) {
+                    fseek($handle, $start);
+                }
+
+                $remaining = $length;
+                while ($remaining > 0 && ! feof($handle)) {
+                    $chunk = fread($handle, min(65536, $remaining));
+                    if ($chunk === false || $chunk === '') {
+                        break;
+                    }
+                    echo $chunk;
+                    $remaining -= strlen($chunk);
+                    flush();
+                }
+            } finally {
+                fclose($handle);
+            }
+        }, $status, $headers);
     }
 
     /**
@@ -84,13 +177,14 @@ class LessonStreamController extends Controller
         $baseName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
         $slug = Str::slug($validated['slug'] ?: $baseName);
         $filename = $slug.'-'.time().'.'.$file->getClientOriginalExtension();
+        $streamDisk = $this->streams->streamDisk();
 
-        $storedPath = $file->storeAs('videos', $filename, 'local');
+        $storedPath = $file->storeAs('videos', $filename, $streamDisk);
 
         if ($request->boolean('transcode_now')) {
             set_time_limit(300);
             try {
-                $this->streams->encodeToHls($storedPath, $slug, 'local');
+                $this->streams->encodeToHls($storedPath, $slug, $streamDisk);
 
                 return redirect()
                     ->route('home')
@@ -104,11 +198,11 @@ class LessonStreamController extends Controller
 
         return redirect()
             ->route('home')
-            ->with('status', "Uploaded [{$filename}] to storage/app/private/videos. Ready for direct playback or HLS transcoding.");
+            ->with('status', "Uploaded [{$filename}] to [{$streamDisk}] disk. Ready for direct playback or HLS transcoding.");
     }
 
     /**
-     * Transcode an existing video in storage/app/private/videos into adaptive HLS.
+     * Transcode an existing video in videos/ on the stream disk into adaptive HLS.
      */
     public function transcode(Request $request): RedirectResponse
     {
@@ -117,8 +211,9 @@ class LessonStreamController extends Controller
             'slug' => ['required', 'string', 'max:80'],
         ]);
 
+        $streamDisk = $this->streams->streamDisk();
         $path = ltrim(str_replace('\\', '/', $validated['path']), '/');
-        if (! str_starts_with($path, 'videos/') || str_contains($path, '..') || ! Storage::disk('local')->exists($path)) {
+        if (! str_starts_with($path, 'videos/') || str_contains($path, '..') || ! Storage::disk($streamDisk)->exists($path)) {
             return redirect()->route('home')->with('stream_error', 'Selected video file was not found.');
         }
 
@@ -126,7 +221,7 @@ class LessonStreamController extends Controller
         set_time_limit(300);
 
         try {
-            $this->streams->encodeToHls($path, $slug, 'local');
+            $this->streams->encodeToHls($path, $slug, $streamDisk);
 
             return redirect()
                 ->route('home')

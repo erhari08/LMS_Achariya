@@ -54,7 +54,9 @@ class EnrollmentCheckoutService
         }
 
         $targetCourseIds = $coupon->targetCourseIds();
-        $targetCourses = count($targetCourseIds) > 0 ? LandingCatalog::coursesByIds($targetCourseIds) : [];
+        $targetCourses = count($targetCourseIds) > 0
+            ? LandingCatalog::coursesByIds($targetCourseIds, includeDrafts: true)
+            : [];
         $targetCourse = $targetCourses[0] ?? null;
 
         if (count($courses) === 0) {
@@ -173,7 +175,7 @@ class EnrollmentCheckoutService
                 $targetCourseIds = [$chosen];
             }
 
-            $courses = LandingCatalog::coursesByIds($targetCourseIds);
+            $courses = LandingCatalog::coursesByIds($targetCourseIds, includeDrafts: count($coupon->targetCourseIds()) > 0);
             if (count($courses) === 0) {
                 throw ValidationException::withMessages([
                     'course_id' => 'The course(s) linked to this coupon could not be found in the catalog.',
@@ -250,6 +252,83 @@ class EnrollmentCheckoutService
                 'coupon' => $coupon->fresh(),
             ];
         });
+    }
+
+    /**
+     * Calculate purchase summary (courses, bundle, subtotal, discount, total) without modifying state.
+     *
+     * @param  array<int, string>  $courseIds
+     * @return array{courses: array<int, array<string, mixed>>, bundle: ?CourseBundle, subtotal: float, discount: float, total: float}
+     *
+     * @throws ValidationException
+     */
+    public function calculatePurchaseSummary(
+        array $courseIds,
+        ?int $bundleId = null,
+        ?User $user = null,
+        ?string $discountCouponCode = null,
+    ): array {
+        $bundle = null;
+        if ($bundleId !== null) {
+            $bundle = CourseBundle::query()
+                ->where('id', $bundleId)
+                ->where('is_published', true)
+                ->first();
+
+            if ($bundle === null) {
+                throw ValidationException::withMessages([
+                    'bundle_id' => 'The selected course bundle is no longer available.',
+                ]);
+            }
+
+            $courseIds = $bundle->course_ids ?? [];
+        }
+
+        $courses = LandingCatalog::coursesByIds($courseIds);
+        if (count($courses) === 0) {
+            throw ValidationException::withMessages([
+                'course_ids' => 'Please select at least one published course or bundle to purchase.',
+            ]);
+        }
+
+        $subtotal = $bundle !== null ? (float) $bundle->bundle_price : $this->sumCoursePrices($courses);
+        $discount = 0.0;
+        $normalizedCode = $discountCouponCode !== null ? strtoupper(trim($discountCouponCode)) : '';
+
+        if ($normalizedCode !== '') {
+            $coupon = Coupon::query()->where('code', $normalizedCode)->first();
+            if ($coupon === null) {
+                throw ValidationException::withMessages([
+                    'coupon_code' => "Coupon code [{$normalizedCode}] was not found.",
+                ]);
+            }
+
+            if ($error = $this->checkCouponUsability($coupon, $user)) {
+                throw ValidationException::withMessages([
+                    'coupon_code' => $error,
+                ]);
+            }
+
+            $applicableSubtotal = $bundle !== null
+                ? $subtotal
+                : $this->applicableSubtotal($coupon, $courses);
+
+            if ($applicableSubtotal <= 0) {
+                throw ValidationException::withMessages([
+                    'coupon_code' => "Coupon [{$coupon->code}] does not apply to the selected courses.",
+                ]);
+            }
+
+            $discount = $coupon->calculateDiscount($applicableSubtotal);
+        }
+
+        return [
+            'courses' => $courses,
+            'bundle' => $bundle,
+            'subtotal' => $subtotal,
+            'discount' => $discount,
+            'total' => max(0.0, round($subtotal - $discount, 2)),
+        ];
     }
 
     /**
@@ -573,7 +652,37 @@ class EnrollmentCheckoutService
             Order::METHOD_UPI => $this->validateUpiPayload($payload),
             Order::METHOD_NETBANKING => $this->validateNetbankingPayload($payload),
             Order::METHOD_WALLET => $this->validateWalletPayload($payload),
+            Order::METHOD_RAZORPAY => $this->validateRazorpayPayload($payload),
         };
+    }
+
+    /**
+     * Validate verified Razorpay payment metadata.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array{0: string, 1: array<string, mixed>, 2: string}
+     *
+     * @throws ValidationException
+     */
+    private function validateRazorpayPayload(array $payload): array
+    {
+        $orderId = trim((string) ($payload['razorpay_order_id'] ?? ''));
+        $paymentId = trim((string) ($payload['razorpay_payment_id'] ?? ''));
+
+        if ($orderId === '' || $paymentId === '') {
+            throw ValidationException::withMessages([
+                'payment_method' => 'Razorpay payment verification details are missing.',
+            ]);
+        }
+
+        return [
+            Order::METHOD_RAZORPAY,
+            [
+                'razorpay_order_id' => $orderId,
+                'razorpay_payment_id' => $paymentId,
+            ],
+            $paymentId,
+        ];
     }
 
     /**

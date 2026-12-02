@@ -215,23 +215,37 @@
                         <div id="checkout-modal-course-inputs"></div>
 
                         <div id="checkout-modal-paid-methods">
-                            <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                                <button type="button" data-modal-pay-method="card" class="modal-pay-tab rounded-xl border border-brand-600 bg-brand-50 px-3 py-2.5 text-center text-xs font-bold text-brand-800 transition">
+                            <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                                <button type="button" data-modal-pay-method="razorpay" class="modal-pay-tab rounded-xl border border-brand-600 bg-brand-50 px-2.5 py-2.5 text-center text-xs font-bold text-brand-800 transition">
+                                    Razorpay
+                                </button>
+                                <button type="button" data-modal-pay-method="card" class="modal-pay-tab rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 text-center text-xs font-semibold text-slate-700 transition hover:border-brand-300">
                                     Card
                                 </button>
-                                <button type="button" data-modal-pay-method="upi" class="modal-pay-tab rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-center text-xs font-semibold text-slate-700 transition hover:border-brand-300">
+                                <button type="button" data-modal-pay-method="upi" class="modal-pay-tab rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 text-center text-xs font-semibold text-slate-700 transition hover:border-brand-300">
                                     UPI / QR
                                 </button>
-                                <button type="button" data-modal-pay-method="netbanking" class="modal-pay-tab rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-center text-xs font-semibold text-slate-700 transition hover:border-brand-300">
+                                <button type="button" data-modal-pay-method="netbanking" class="modal-pay-tab rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 text-center text-xs font-semibold text-slate-700 transition hover:border-brand-300">
                                     NetBanking
                                 </button>
-                                <button type="button" data-modal-pay-method="wallet" class="modal-pay-tab rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-center text-xs font-semibold text-slate-700 transition hover:border-brand-300">
+                                <button type="button" data-modal-pay-method="wallet" class="modal-pay-tab rounded-xl border border-slate-200 bg-white px-2.5 py-2.5 text-center text-xs font-semibold text-slate-700 transition hover:border-brand-300">
                                     Wallet
                                 </button>
                             </div>
 
+                            {{-- Razorpay Panel --}}
+                            <div id="modal-pay-panel-razorpay" class="modal-pay-panel mt-4 space-y-2 rounded-2xl border border-brand-200 bg-brand-50/60 p-4">
+                                <div class="flex items-center justify-between gap-2">
+                                    <p class="text-xs font-extrabold text-brand-950">Razorpay Secure Checkout</p>
+                                    <span class="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold text-brand-700 border border-brand-200">Cards • UPI • NetBanking</span>
+                                </div>
+                                <p class="text-xs text-slate-600">
+                                    Pay securely via Razorpay popup and receive your course redeem code immediately after signature verification.
+                                </p>
+                            </div>
+
                             {{-- Card Panel --}}
-                            <div id="modal-pay-panel-card" class="modal-pay-panel mt-4 space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                            <div id="modal-pay-panel-card" class="modal-pay-panel mt-4 hidden space-y-3 rounded-2xl border border-slate-200 bg-slate-50 p-4">
                                 <div>
                                     <label for="modal-card-holder" class="block text-xs font-bold text-slate-700">Cardholder Name</label>
                                     <input id="modal-card-holder" name="card_holder" type="text" placeholder="e.g. Aarav Mehta" class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs focus:border-brand-500 focus:outline-none" />
@@ -296,6 +310,8 @@
                             <p class="text-sm font-extrabold text-emerald-900">100% Free Access Unlocked!</p>
                             <p class="mt-1 text-xs text-emerald-700">No card or UPI payment is required. Click below to generate your redeem code.</p>
                         </div>
+
+                        <p id="checkout-pay-error" class="hidden rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700"></p>
 
                         <button type="submit" id="checkout-modal-submit-btn" class="w-full rounded-xl bg-brand-700 px-5 py-3.5 text-sm font-extrabold text-white shadow-md transition hover:bg-brand-800">
                             Pay &amp; Get Redeem Code &rarr;

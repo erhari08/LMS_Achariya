@@ -402,10 +402,18 @@
                             <strong class="text-slate-800">Next:</strong> {{ $item['nextLesson'] }}
                         </p>
 
-                        <div class="mt-auto pt-4">
+                        <div class="mt-auto pt-4 flex flex-col gap-1.5">
+                            @if (isset($course['dbId']))
+                                <a
+                                    href="{{ route('courses.learn', ['course' => $course['id']]) }}"
+                                    class="block w-full rounded-xl bg-brand-700 px-3 py-2 text-center text-xs font-bold text-white transition hover:bg-brand-800"
+                                >
+                                    Open Course Player ({{ $course['unitsCount'] ?? 1 }} {{ ($course['unitsCount'] ?? 1) === 1 ? 'Unit' : 'Units' }})
+                                </a>
+                            @endif
                             <a
                                 href="{{ route('lessons.watch', ['slug' => $item['streamSlug']]) }}"
-                                class="block w-full rounded-xl {{ $isCompleted ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100' : 'bg-brand-700 text-white hover:bg-brand-800' }} px-3 py-2 text-center text-xs font-bold transition"
+                                class="block w-full rounded-xl {{ isset($course['dbId']) ? 'border border-slate-200 bg-slate-50 text-slate-700 hover:border-brand-300' : ($isCompleted ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100' : 'bg-brand-700 text-white hover:bg-brand-800') }} px-3 py-2 text-center text-xs font-bold transition"
                             >
                                 {{ $isCompleted ? 'Review Stream' : 'Resume HLS Lesson' }}
                             </a>

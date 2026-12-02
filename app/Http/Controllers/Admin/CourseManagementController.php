@@ -3,13 +3,17 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Coupon;
 use App\Models\Course;
 use App\Models\CourseBundle;
+use App\Models\CourseLesson;
+use App\Models\CourseUnit;
 use App\Services\LessonStreamService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Throwable;
@@ -30,7 +34,7 @@ class CourseManagementController extends Controller
      */
     public function index(): View
     {
-        $courses = Course::query()->latest('id')->get();
+        $courses = Course::query()->with(['redeemCoupon', 'units.lessons'])->latest('id')->get();
         $bundles = CourseBundle::query()->latest('id')->get();
         $playableLessons = $this->streams->listPlayableLessons();
 
@@ -58,6 +62,11 @@ class CourseManagementController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        $normalizedRedeem = strtoupper(trim((string) $request->input('redeem_code', '')));
+        $request->merge([
+            'redeem_code' => $normalizedRedeem !== '' ? $normalizedRedeem : null,
+        ]);
+
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:200'],
             'slug' => ['nullable', 'string', 'max:80'],
@@ -77,6 +86,20 @@ class CourseManagementController extends Controller
             'transcode_now' => ['nullable', 'boolean'],
             'outcomes_text' => ['nullable', 'string', 'max:2000'],
             'publish_now' => ['nullable', 'boolean'],
+            'redeem_code' => ['nullable', 'string', 'max:40', 'regex:/^[A-Z0-9_-]+$/', 'unique:courses,redeem_code', 'unique:coupons,code'],
+            'auto_generate_redeem_code' => ['nullable', 'boolean'],
+            'redeem_max_uses' => ['nullable', 'integer', 'min:1', 'max:1000000'],
+            'units' => ['nullable', 'array'],
+            'units.*.title' => ['nullable', 'string', 'max:200'],
+            'units.*.description' => ['nullable', 'string', 'max:2000'],
+            'units.*.lessons' => ['nullable', 'array'],
+            'units.*.lessons.*.title' => ['nullable', 'string', 'max:200'],
+            'units.*.lessons.*.description' => ['nullable', 'string', 'max:2000'],
+            'units.*.lessons.*.duration' => ['nullable', 'string', 'max:40'],
+            'units.*.lessons.*.existing_video_slug' => ['nullable', 'string', 'max:100'],
+            'units.*.lessons.*.video' => ['nullable', 'file', 'mimes:mp4,mov,mkv,webm', 'max:204800'],
+            'units.*.lessons.*.transcode_now' => ['nullable', 'boolean'],
+            'units.*.lessons.*.is_free_preview' => ['nullable', 'boolean'],
         ]);
 
         $slugSeed = ($validated['slug'] ?? '') !== '' ? $validated['slug'] : $validated['title'];
@@ -90,39 +113,141 @@ class CourseManagementController extends Controller
             $slug,
         );
 
+        [$preparedUnits, $unitWarnings] = $this->prepareSubmittedUnits($request, $validated['units'] ?? [], $slug);
+        if ($unitWarnings !== []) {
+            $videoWarning = trim(($videoWarning ? $videoWarning.' ' : '').implode(' ', $unitWarnings));
+        }
+
+        $unitVideoSlugs = [];
+        $unitLessonCount = 0;
+        foreach ($preparedUnits as $unitData) {
+            foreach ($unitData['lessons'] as $lessonData) {
+                $unitLessonCount++;
+                if ($lessonData['video_slug'] !== null && ! in_array($lessonData['video_slug'], $unitVideoSlugs, true)) {
+                    $unitVideoSlugs[] = $lessonData['video_slug'];
+                }
+            }
+        }
+
+        $allVideoSlugs = array_values(array_unique(array_filter([$videoSlug, ...$unitVideoSlugs])));
+        $primaryVideoSlug = $videoSlug ?: ($allVideoSlugs[0] ?? null);
+
         $publishNow = $request->boolean('publish_now');
         $outcomes = $this->parseOutcomes($validated['outcomes_text'] ?? null);
 
-        $course = Course::query()->create([
-            'slug' => $slug,
-            'title' => $validated['title'],
-            'subtitle' => $validated['subtitle'],
-            'category' => $validated['category'],
-            'category_label' => Course::CATEGORIES[$validated['category']],
-            'level' => $validated['level'],
-            'instructor' => $validated['instructor'],
-            'instructor_role' => ($validated['instructor_role'] ?? '') !== '' ? $validated['instructor_role'] : 'Course Instructor',
-            'duration' => $validated['duration'],
-            'lessons_count' => $validated['lessons_count'],
-            'price' => $validated['price'],
-            'original_price' => max($validated['original_price'], $validated['price']),
-            'badge' => ($validated['badge'] ?? '') !== '' ? $validated['badge'] : ($publishNow ? 'Published' : 'Draft'),
-            'badge_tone' => $publishNow ? 'emerald' : 'amber',
-            'illustration' => $this->illustrationForCategory($validated['category']),
-            'video_slug' => $videoSlug,
-            'video_slugs' => $videoSlug ? [$videoSlug] : [],
-            'outcomes' => $outcomes,
-            'curriculum' => [
-                ['title' => 'Module 1: Core Concepts & Guided Video', 'meta' => "{$validated['lessons_count']} lessons • {$validated['duration']}"],
-            ],
-            'is_published' => $publishNow,
-            'published_at' => $publishNow ? now() : null,
-        ]);
+        $shouldAutoGenerate = $request->has('auto_generate_redeem_code')
+            ? $request->boolean('auto_generate_redeem_code')
+            : true;
+
+        $redeemCode = $validated['redeem_code'] ?? null;
+        if ($redeemCode === null && $shouldAutoGenerate) {
+            $redeemCode = $this->generateUniqueRedeemCode();
+        }
+
+        $redeemMaxUses = isset($validated['redeem_max_uses']) ? (int) $validated['redeem_max_uses'] : null;
+
+        $course = DB::transaction(function () use (
+            $slug,
+            $redeemCode,
+            $redeemMaxUses,
+            $validated,
+            $primaryVideoSlug,
+            $allVideoSlugs,
+            $preparedUnits,
+            $unitLessonCount,
+            $outcomes,
+            $publishNow,
+        ): Course {
+            $curriculumSummary = count($preparedUnits) > 0
+                ? array_map(static fn (array $u): array => [
+                    'title' => $u['title'],
+                    'description' => $u['description'],
+                    'meta' => count($u['lessons']).' '.(count($u['lessons']) === 1 ? 'lesson' : 'lessons'),
+                ], $preparedUnits)
+                : [
+                    ['title' => 'Module 1: Core Concepts & Guided Video', 'description' => $validated['subtitle'], 'meta' => "{$validated['lessons_count']} lessons • {$validated['duration']}"],
+                ];
+
+            $course = Course::query()->create([
+                'slug' => $slug,
+                'redeem_code' => $redeemCode,
+                'title' => $validated['title'],
+                'subtitle' => $validated['subtitle'],
+                'category' => $validated['category'],
+                'category_label' => Course::CATEGORIES[$validated['category']],
+                'level' => $validated['level'],
+                'instructor' => $validated['instructor'],
+                'instructor_role' => ($validated['instructor_role'] ?? '') !== '' ? $validated['instructor_role'] : 'Course Instructor',
+                'duration' => $validated['duration'],
+                'lessons_count' => $unitLessonCount > 0 ? $unitLessonCount : $validated['lessons_count'],
+                'price' => $validated['price'],
+                'original_price' => max($validated['original_price'], $validated['price']),
+                'badge' => ($validated['badge'] ?? '') !== '' ? $validated['badge'] : ($publishNow ? 'Published' : 'Draft'),
+                'badge_tone' => $publishNow ? 'emerald' : 'amber',
+                'illustration' => $this->illustrationForCategory($validated['category']),
+                'video_slug' => $primaryVideoSlug,
+                'video_slugs' => $allVideoSlugs,
+                'outcomes' => $outcomes,
+                'curriculum' => $curriculumSummary,
+                'is_published' => $publishNow,
+                'published_at' => $publishNow ? now() : null,
+            ]);
+
+            if (count($preparedUnits) > 0) {
+                $lessonOrder = 1;
+                foreach ($preparedUnits as $unitIndex => $unitData) {
+                    $unit = CourseUnit::query()->create([
+                        'course_id' => $course->id,
+                        'title' => $unitData['title'],
+                        'description' => $unitData['description'],
+                        'sort_order' => $unitIndex + 1,
+                    ]);
+
+                    foreach ($unitData['lessons'] as $lessonData) {
+                        CourseLesson::query()->create([
+                            'course_unit_id' => $unit->id,
+                            'course_id' => $course->id,
+                            'title' => $lessonData['title'],
+                            'description' => $lessonData['description'],
+                            'video_slug' => $lessonData['video_slug'],
+                            'duration' => $lessonData['duration'],
+                            'is_free_preview' => $lessonData['is_free_preview'],
+                            'sort_order' => $lessonOrder++,
+                        ]);
+                    }
+                }
+            } elseif ($primaryVideoSlug !== null) {
+                $defaultUnit = CourseUnit::query()->create([
+                    'course_id' => $course->id,
+                    'title' => 'Unit 1: Core Concepts & Guided Video',
+                    'description' => $validated['subtitle'],
+                    'sort_order' => 1,
+                ]);
+
+                CourseLesson::query()->create([
+                    'course_unit_id' => $defaultUnit->id,
+                    'course_id' => $course->id,
+                    'title' => $validated['title'].' — Introduction',
+                    'description' => $validated['subtitle'],
+                    'video_slug' => $primaryVideoSlug,
+                    'duration' => $validated['duration'],
+                    'is_free_preview' => true,
+                    'sort_order' => 1,
+                ]);
+            }
+
+            if ($redeemCode !== null) {
+                $this->syncCourseRedeemCoupon($course, $redeemCode, $redeemMaxUses);
+            }
+
+            return $course;
+        });
 
         $statusLabel = $course->is_published ? 'published to the landing page' : 'saved as draft';
+        $codeNotice = $course->redeem_code ? " Redeem code: [{$course->redeem_code}]." : '';
         $redirect = redirect()
             ->route('admin.courses.index')
-            ->with('status', "Course \"{$course->title}\" created and {$statusLabel}.");
+            ->with('status', "Course \"{$course->title}\" created and {$statusLabel}.{$codeNotice}");
 
         if ($videoWarning !== null) {
             $redirect->with('course_warning', $videoWarning);
@@ -136,6 +261,8 @@ class CourseManagementController extends Controller
      */
     public function edit(Course $course): View
     {
+        $course->load(['redeemCoupon', 'units.lessons']);
+
         return view('admin.courses.edit', [
             'course' => $course,
             'playableLessons' => $this->streams->listPlayableLessons(),
@@ -148,6 +275,13 @@ class CourseManagementController extends Controller
      */
     public function update(Request $request, Course $course): RedirectResponse
     {
+        $course->load('redeemCoupon');
+
+        $normalizedRedeem = strtoupper(trim((string) $request->input('redeem_code', '')));
+        $request->merge([
+            'redeem_code' => $normalizedRedeem !== '' ? $normalizedRedeem : null,
+        ]);
+
         $validated = $request->validate([
             'title' => ['required', 'string', 'max:200'],
             'subtitle' => ['required', 'string', 'max:500'],
@@ -166,6 +300,16 @@ class CourseManagementController extends Controller
             'transcode_now' => ['nullable', 'boolean'],
             'outcomes_text' => ['nullable', 'string', 'max:2000'],
             'is_published' => ['nullable', 'boolean'],
+            'redeem_code' => [
+                'nullable',
+                'string',
+                'max:40',
+                'regex:/^[A-Z0-9_-]+$/',
+                Rule::unique('courses', 'redeem_code')->ignore($course->id),
+                Rule::unique('coupons', 'code')->ignore($course->redeemCoupon?->id),
+            ],
+            'auto_generate_redeem_code' => ['nullable', 'boolean'],
+            'redeem_max_uses' => ['nullable', 'integer', 'min:1', 'max:1000000'],
         ]);
 
         [$videoSlug, $videoWarning] = $this->resolveAttachedVideo(
@@ -183,25 +327,50 @@ class CourseManagementController extends Controller
 
         $isPublished = $request->boolean('is_published');
 
-        $course->update([
-            'title' => $validated['title'],
-            'subtitle' => $validated['subtitle'],
-            'category' => $validated['category'],
-            'category_label' => Course::CATEGORIES[$validated['category']],
-            'level' => $validated['level'],
-            'instructor' => $validated['instructor'],
-            'instructor_role' => ($validated['instructor_role'] ?? '') !== '' ? $validated['instructor_role'] : 'Course Instructor',
-            'duration' => $validated['duration'],
-            'lessons_count' => $validated['lessons_count'],
-            'price' => $validated['price'],
-            'original_price' => max($validated['original_price'], $validated['price']),
-            'badge' => ($validated['badge'] ?? '') !== '' ? $validated['badge'] : $course->badge,
-            'video_slug' => $videoSlug,
-            'video_slugs' => $videoSlugs,
-            'outcomes' => $this->parseOutcomes($validated['outcomes_text'] ?? null) ?: $course->outcomes,
-            'is_published' => $isPublished,
-            'published_at' => $isPublished ? ($course->published_at ?? now()) : null,
-        ]);
+        $redeemCode = $validated['redeem_code'] ?? null;
+        if ($redeemCode === null && $request->boolean('auto_generate_redeem_code')) {
+            $redeemCode = $this->generateUniqueRedeemCode();
+        }
+        $redeemMaxUses = isset($validated['redeem_max_uses']) ? (int) $validated['redeem_max_uses'] : null;
+
+        DB::transaction(function () use (
+            $course,
+            $validated,
+            $videoSlug,
+            $videoSlugs,
+            $isPublished,
+            $redeemCode,
+            $redeemMaxUses,
+        ): void {
+            $previousCoupon = $course->redeemCoupon;
+
+            $course->update([
+                'redeem_code' => $redeemCode,
+                'title' => $validated['title'],
+                'subtitle' => $validated['subtitle'],
+                'category' => $validated['category'],
+                'category_label' => Course::CATEGORIES[$validated['category']],
+                'level' => $validated['level'],
+                'instructor' => $validated['instructor'],
+                'instructor_role' => ($validated['instructor_role'] ?? '') !== '' ? $validated['instructor_role'] : 'Course Instructor',
+                'duration' => $validated['duration'],
+                'lessons_count' => $validated['lessons_count'],
+                'price' => $validated['price'],
+                'original_price' => max($validated['original_price'], $validated['price']),
+                'badge' => ($validated['badge'] ?? '') !== '' ? $validated['badge'] : $course->badge,
+                'video_slug' => $videoSlug,
+                'video_slugs' => $videoSlugs,
+                'outcomes' => $this->parseOutcomes($validated['outcomes_text'] ?? null) ?: $course->outcomes,
+                'is_published' => $isPublished,
+                'published_at' => $isPublished ? ($course->published_at ?? now()) : null,
+            ]);
+
+            if ($redeemCode !== null) {
+                $this->syncCourseRedeemCoupon($course, $redeemCode, $redeemMaxUses, $previousCoupon);
+            } elseif ($previousCoupon !== null) {
+                $previousCoupon->update(['is_active' => false]);
+            }
+        });
 
         $redirect = redirect()
             ->route('admin.courses.index')
@@ -233,11 +402,153 @@ class CourseManagementController extends Controller
     }
 
     /**
+     * Add a new unit (module) to a course.
+     */
+    public function storeUnit(Request $request, Course $course): RedirectResponse
+    {
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:200'],
+            'description' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $nextOrder = ((int) $course->units()->max('sort_order')) + 1;
+
+        CourseUnit::query()->create([
+            'course_id' => $course->id,
+            'title' => trim($validated['title']),
+            'description' => isset($validated['description']) && trim($validated['description']) !== ''
+                ? trim($validated['description'])
+                : null,
+            'sort_order' => $nextOrder,
+        ]);
+
+        $course->syncMetadataFromUnits();
+
+        return redirect()
+            ->route('admin.courses.edit', $course)
+            ->with('status', "Added unit \"{$validated['title']}\" to {$course->title}.");
+    }
+
+    /**
+     * Update an existing course unit's title and description.
+     */
+    public function updateUnit(Request $request, Course $course, CourseUnit $unit): RedirectResponse
+    {
+        abort_unless($unit->course_id === $course->id, 404);
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:200'],
+            'description' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $unit->update([
+            'title' => trim($validated['title']),
+            'description' => isset($validated['description']) && trim($validated['description']) !== ''
+                ? trim($validated['description'])
+                : null,
+        ]);
+
+        $course->syncMetadataFromUnits();
+
+        return redirect()
+            ->route('admin.courses.edit', $course)
+            ->with('status', "Updated unit \"{$unit->title}\".");
+    }
+
+    /**
+     * Delete a course unit and its lessons.
+     */
+    public function destroyUnit(Course $course, CourseUnit $unit): RedirectResponse
+    {
+        abort_unless($unit->course_id === $course->id, 404);
+
+        $title = $unit->title;
+        $unit->delete();
+        $course->syncMetadataFromUnits();
+
+        return redirect()
+            ->route('admin.courses.edit', $course)
+            ->with('status', "Removed unit \"{$title}\".");
+    }
+
+    /**
+     * Add a lesson video with description into a specific course unit.
+     */
+    public function storeLesson(Request $request, Course $course, CourseUnit $unit): RedirectResponse
+    {
+        abort_unless($unit->course_id === $course->id, 404);
+
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:200'],
+            'description' => ['nullable', 'string', 'max:2000'],
+            'duration' => ['required', 'string', 'max:40'],
+            'existing_video_slug' => ['nullable', 'string', 'max:100'],
+            'video' => ['nullable', 'file', 'mimes:mp4,mov,mkv,webm', 'max:204800'],
+            'transcode_now' => ['nullable', 'boolean'],
+            'is_free_preview' => ['nullable', 'boolean'],
+        ]);
+
+        [$videoSlug, $videoWarning] = $this->resolveAttachedVideo(
+            $request->file('video'),
+            null,
+            $validated['existing_video_slug'] ?? null,
+            $request->boolean('transcode_now'),
+            $course->slug.'-u'.$unit->sort_order,
+        );
+
+        $nextOrder = ((int) $unit->lessons()->max('sort_order')) + 1;
+
+        CourseLesson::query()->create([
+            'course_unit_id' => $unit->id,
+            'course_id' => $course->id,
+            'title' => trim($validated['title']),
+            'description' => isset($validated['description']) && trim($validated['description']) !== ''
+                ? trim($validated['description'])
+                : null,
+            'video_slug' => $videoSlug,
+            'duration' => trim($validated['duration']),
+            'is_free_preview' => $request->boolean('is_free_preview'),
+            'sort_order' => $nextOrder,
+        ]);
+
+        $course->syncMetadataFromUnits();
+
+        $redirect = redirect()
+            ->route('admin.courses.edit', $course)
+            ->with('status', "Added lesson \"{$validated['title']}\" to {$unit->title}.");
+
+        if ($videoWarning !== null) {
+            $redirect->with('course_warning', $videoWarning);
+        }
+
+        return $redirect;
+    }
+
+    /**
+     * Delete a lesson from a course unit.
+     */
+    public function destroyLesson(Course $course, CourseLesson $lesson): RedirectResponse
+    {
+        abort_unless($lesson->course_id === $course->id, 404);
+
+        $title = $lesson->title;
+        $lesson->delete();
+        $course->syncMetadataFromUnits();
+
+        return redirect()
+            ->route('admin.courses.edit', $course)
+            ->with('status', "Deleted lesson \"{$title}\".");
+    }
+
+    /**
      * Delete a course from the catalog.
      */
     public function destroy(Course $course): RedirectResponse
     {
         $title = $course->title;
+        if ($course->redeem_code) {
+            Coupon::query()->where('code', $course->redeem_code)->update(['is_active' => false]);
+        }
         $course->delete();
 
         return redirect()
@@ -311,6 +622,71 @@ class CourseManagementController extends Controller
     }
 
     /**
+     * Prepare submitted nested unit/lesson inputs and handle any uploaded lesson video files.
+     *
+     * @param  array<int|string, array<string, mixed>>  $rawUnits
+     * @return array{0: array<int, array{title: string, description: ?string, lessons: array<int, array{title: string, description: ?string, duration: string, video_slug: ?string, is_free_preview: bool}>}>, 1: array<int, string>}
+     */
+    private function prepareSubmittedUnits(Request $request, array $rawUnits, string $courseSlug): array
+    {
+        $prepared = [];
+        $warnings = [];
+
+        foreach ($rawUnits as $unitKey => $unitInput) {
+            $unitTitle = trim((string) ($unitInput['title'] ?? ''));
+            $unitDescription = trim((string) ($unitInput['description'] ?? ''));
+            $rawLessons = is_array($unitInput['lessons'] ?? null) ? $unitInput['lessons'] : [];
+
+            $lessons = [];
+            foreach ($rawLessons as $lessonKey => $lessonInput) {
+                $lessonTitle = trim((string) ($lessonInput['title'] ?? ''));
+                $lessonDescription = trim((string) ($lessonInput['description'] ?? ''));
+                $lessonDuration = trim((string) ($lessonInput['duration'] ?? '')) ?: '12m 00s';
+                $existingSlug = trim((string) ($lessonInput['existing_video_slug'] ?? ''));
+                $uploadedFile = $request->file("units.{$unitKey}.lessons.{$lessonKey}.video");
+                $transcodeNow = filter_var($lessonInput['transcode_now'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                $isFreePreview = filter_var($lessonInput['is_free_preview'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+                if ($lessonTitle === '' && $uploadedFile === null && $existingSlug === '') {
+                    continue;
+                }
+
+                [$resolvedVideoSlug, $warning] = $this->resolveAttachedVideo(
+                    $uploadedFile,
+                    null,
+                    $existingSlug !== '' ? $existingSlug : null,
+                    $transcodeNow,
+                    "{$courseSlug}-u{$unitKey}-l{$lessonKey}",
+                );
+
+                if ($warning !== null) {
+                    $warnings[] = $warning;
+                }
+
+                $lessons[] = [
+                    'title' => $lessonTitle !== '' ? $lessonTitle : 'Lesson '.(count($lessons) + 1),
+                    'description' => $lessonDescription !== '' ? $lessonDescription : null,
+                    'duration' => $lessonDuration,
+                    'video_slug' => $resolvedVideoSlug,
+                    'is_free_preview' => $isFreePreview,
+                ];
+            }
+
+            if ($unitTitle === '' && count($lessons) === 0) {
+                continue;
+            }
+
+            $prepared[] = [
+                'title' => $unitTitle !== '' ? $unitTitle : 'Unit '.(count($prepared) + 1),
+                'description' => $unitDescription !== '' ? $unitDescription : null,
+                'lessons' => $lessons,
+            ];
+        }
+
+        return [$prepared, $warnings];
+    }
+
+    /**
      * Upload an optional new video or resolve an existing lesson slug.
      *
      * @return array{0: ?string, 1: ?string}
@@ -331,14 +707,15 @@ class CourseManagementController extends Controller
         $baseName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
         $slug = Str::slug($customVideoSlug ?: ($courseSlug.'-'.$baseName));
         $filename = $slug.'-'.time().'.'.$file->getClientOriginalExtension();
-        $storedPath = $file->storeAs('videos', $filename, 'local');
+        $streamDisk = $this->streams->streamDisk();
+        $storedPath = $file->storeAs('videos', $filename, $streamDisk);
 
         $resolvedSlug = Str::slug(pathinfo($filename, PATHINFO_FILENAME));
 
         if ($transcodeNow) {
             set_time_limit(300);
             try {
-                $this->streams->encodeToHls($storedPath, $slug, 'local');
+                $this->streams->encodeToHls($storedPath, $slug, $streamDisk);
 
                 return [$slug, null];
             } catch (Throwable $exception) {
@@ -407,6 +784,50 @@ class CourseManagementController extends Controller
     }
 
     /**
+     * Create or update the free-unlock Coupon record backing a course's redeem code.
+     */
+    private function syncCourseRedeemCoupon(
+        Course $course,
+        string $redeemCode,
+        ?int $maxUses,
+        ?Coupon $existingCoupon = null,
+    ): Coupon {
+        $attributes = [
+            'code' => $redeemCode,
+            'type' => Coupon::TYPE_FREE_UNLOCK,
+            'discount_value' => 100,
+            'course_id' => $course->slug,
+            'course_ids' => [$course->slug],
+            'max_redemptions' => $maxUses,
+            'is_active' => true,
+            'description' => "Course redeem code for {$course->title}",
+        ];
+
+        if ($existingCoupon !== null) {
+            $existingCoupon->update($attributes);
+
+            return $existingCoupon;
+        }
+
+        return Coupon::query()->create($attributes);
+    }
+
+    /**
+     * Generate a unique uppercase course redeem code (CRS-XXXX-XXXX).
+     */
+    private function generateUniqueRedeemCode(): string
+    {
+        do {
+            $code = 'CRS-'.strtoupper(Str::random(4)).'-'.strtoupper(Str::random(4));
+        } while (
+            Course::query()->where('redeem_code', $code)->exists()
+            || Coupon::query()->where('code', $code)->exists()
+        );
+
+        return $code;
+    }
+
+    /**
      * Pick a matching illustration icon key for the selected course category.
      */
     private function illustrationForCategory(string $category): string
@@ -418,4 +839,4 @@ class CourseManagementController extends Controller
             default => 'code',
         };
     }
-}
+}   

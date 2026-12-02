@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -14,11 +15,6 @@ use ProtoneMedia\LaravelFFMpeg\Support\Hls;
 class LessonStreamService
 {
     /**
-     * Disk used to store and serve protected lesson videos and HLS streams.
-     */
-    private const string STREAM_DISK = 'local';
-
-    /**
      * Supported raw video extensions for direct playback and transcoding.
      *
      * @var array<int, string>
@@ -26,16 +22,44 @@ class LessonStreamService
     private const array VIDEO_EXTENSIONS = ['mp4', 'mov', 'mkv', 'webm'];
 
     /**
+     * Resolve the configured filesystem disk used for lesson videos and HLS streams.
+     */
+    public function streamDisk(): string
+    {
+        $disk = config('filesystems.stream_disk', 'local');
+
+        return is_string($disk) && $disk !== '' ? $disk : 'local';
+    }
+
+    /**
+     * Get the filesystem instance for the configured lesson stream disk.
+     */
+    public function disk(): Filesystem
+    {
+        return Storage::disk($this->streamDisk());
+    }
+
+    /**
+     * Determine whether the configured stream disk uses the local filesystem driver.
+     */
+    public function isLocalStreamDisk(): bool
+    {
+        return config("filesystems.disks.{$this->streamDisk()}.driver") === 'local';
+    }
+
+    /**
      * Transcode a source video into multi-bitrate HLS (480p and 720p) and persist its playback inventory.
      */
-    public function encodeToHls(string $sourcePath, string $slug, string $sourceDisk = 'local'): HlsPresentation
+    public function encodeToHls(string $sourcePath, string $slug, ?string $sourceDisk = null): HlsPresentation
     {
+        $sourceDisk ??= $this->streamDisk();
+        $targetDisk = $this->streamDisk();
         $directory = $this->streamDirectory($slug);
 
         $result = FFMpeg::disk($sourceDisk)
             ->open($sourcePath)
             ->hls()
-            ->toDisk(self::STREAM_DISK)
+            ->toDisk($targetDisk)
             ->variant('480p', function (HlsVariant $variant): void {
                 $variant->resize(854, 480)
                     ->video('libx264', '1000k', preset: 'veryfast')
@@ -50,7 +74,7 @@ class LessonStreamService
 
         $presentation = $result->playback();
 
-        Storage::disk(self::STREAM_DISK)->put(
+        Storage::disk($targetDisk)->put(
             $this->inventoryPath($slug),
             json_encode($presentation->toArray(), JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT),
         );
@@ -63,15 +87,15 @@ class LessonStreamService
      */
     public function hasStream(string $slug): bool
     {
-        return Storage::disk(self::STREAM_DISK)->exists($this->inventoryPath($slug));
+        return $this->disk()->exists($this->inventoryPath($slug));
     }
 
     /**
-     * Find a raw source video path in storage/app/private/videos matching the given slug.
+     * Find a raw source video path in videos/ on the stream disk matching the given slug.
      */
     public function findRawVideoPath(string $slug): ?string
     {
-        $disk = Storage::disk(self::STREAM_DISK);
+        $disk = $this->disk();
 
         if (! $disk->exists('videos')) {
             return null;
@@ -93,11 +117,25 @@ class LessonStreamService
     }
 
     /**
-     * Get the absolute filesystem path for a raw video on the stream disk.
+     * Get the absolute filesystem path for a raw video on a local stream disk.
      */
     public function rawVideoAbsolutePath(string $relativePath): string
     {
-        return Storage::disk(self::STREAM_DISK)->path($relativePath);
+        return $this->disk()->path($relativePath);
+    }
+
+    /**
+     * Generate a temporary presigned URL for a raw video stored on an S3/MinIO stream disk.
+     */
+    public function temporaryRawVideoUrl(string $relativePath, int $minutes = 60): string
+    {
+        return $this->disk()->temporaryUrl(
+            $relativePath,
+            now()->addMinutes($minutes),
+            [
+                'ResponseContentDisposition' => 'inline; filename="'.basename($relativePath).'"',
+            ],
+        );
     }
 
     /**
@@ -106,10 +144,11 @@ class LessonStreamService
     public function loadPresentation(string $slug): HlsPresentation
     {
         $path = $this->inventoryPath($slug);
+        $disk = $this->disk();
 
-        abort_unless(Storage::disk(self::STREAM_DISK)->exists($path), 404, 'Lesson stream not found.');
+        abort_unless($disk->exists($path), 404, 'Lesson stream not found.');
 
-        $raw = Storage::disk(self::STREAM_DISK)->get($path);
+        $raw = $disk->get($path);
         $inventory = json_decode((string) $raw, true, 512, JSON_THROW_ON_ERROR);
 
         return HlsPresentation::fromArray($inventory);
@@ -138,7 +177,7 @@ class LessonStreamService
      */
     public function listStreams(): array
     {
-        $disk = Storage::disk(self::STREAM_DISK);
+        $disk = $this->disk();
         $directories = $disk->directories('streams/lessons');
         $streams = [];
 
@@ -174,7 +213,7 @@ class LessonStreamService
      */
     public function listSourceVideos(): array
     {
-        $disk = Storage::disk(self::STREAM_DISK);
+        $disk = $this->disk();
 
         if (! $disk->exists('videos')) {
             return [];

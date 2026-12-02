@@ -42,6 +42,8 @@ class Order extends Model
 
     public const string METHOD_WALLET = 'wallet';
 
+    public const string METHOD_RAZORPAY = 'razorpay';
+
     public const string METHOD_COUPON_FREE = 'coupon_free';
 
     /**
@@ -50,6 +52,7 @@ class Order extends Model
      * @var array<int, string>
      */
     public const array PAID_METHODS = [
+        self::METHOD_RAZORPAY,
         self::METHOD_CARD,
         self::METHOD_UPI,
         self::METHOD_NETBANKING,
@@ -92,6 +95,7 @@ class Order extends Model
     public function methodLabel(): string
     {
         return match ($this->payment_method) {
+            self::METHOD_RAZORPAY => 'Razorpay',
             self::METHOD_CARD => 'Credit / Debit Card',
             self::METHOD_UPI => 'UPI / Instant QR',
             self::METHOD_NETBANKING => 'NetBanking',

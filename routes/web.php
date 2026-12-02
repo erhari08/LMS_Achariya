@@ -6,9 +6,11 @@ use App\Http\Controllers\Admin\UserManagementController;
 use App\Http\Controllers\Auth\SocialAuthController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\CouponRedemptionController;
+use App\Http\Controllers\CoursePlayerController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\LandingPurchaseController;
 use App\Http\Controllers\LessonStreamController;
+use App\Http\Controllers\RazorpayController;
 use App\Support\LandingCatalog;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
@@ -26,6 +28,12 @@ Route::get('/', function () {
 Route::post('/landing/purchase', [LandingPurchaseController::class, 'purchase'])
     ->middleware('auth')
     ->name('landing.purchase');
+Route::post('/razorpay/order', [RazorpayController::class, 'createOrder'])
+    ->middleware('auth')
+    ->name('razorpay.order');
+Route::post('/razorpay/verify', [RazorpayController::class, 'verify'])
+    ->middleware('auth')
+    ->name('razorpay.verify');
 Route::get('/purchase/receipt/{orderNumber}', [LandingPurchaseController::class, 'receipt'])->name('landing.receipt');
 Route::get('/redeem/intent', [LandingPurchaseController::class, 'redeemIntent'])->name('redeem.intent');
 
@@ -55,6 +63,14 @@ Route::prefix('auth/{provider}')->name('social.')->group(function (): void {
 Route::get('/lessons/{slug}/watch', [LessonStreamController::class, 'show'])
     ->middleware('auth')
     ->name('lessons.watch');
+
+Route::get('/courses/{course:slug}/learn', [CoursePlayerController::class, 'show'])
+    ->middleware('auth')
+    ->name('courses.learn');
+
+Route::post('/courses/{course:slug}/lessons/{lesson}/complete', [CoursePlayerController::class, 'toggleComplete'])
+    ->middleware('auth')
+    ->name('courses.lessons.complete');
 
 Route::get('/streams/lessons/{slug}/raw', [LessonStreamController::class, 'raw'])
     ->middleware('auth')
@@ -90,6 +106,12 @@ Route::prefix('admin')
         Route::put('/courses/{course}', [CourseManagementController::class, 'update'])->name('courses.update');
         Route::patch('/courses/{course}/publish', [CourseManagementController::class, 'togglePublish'])->name('courses.publish');
         Route::delete('/courses/{course}', [CourseManagementController::class, 'destroy'])->name('courses.destroy');
+
+        Route::post('/courses/{course}/units', [CourseManagementController::class, 'storeUnit'])->name('courses.units.store');
+        Route::put('/courses/{course}/units/{unit}', [CourseManagementController::class, 'updateUnit'])->name('courses.units.update');
+        Route::delete('/courses/{course}/units/{unit}', [CourseManagementController::class, 'destroyUnit'])->name('courses.units.destroy');
+        Route::post('/courses/{course}/units/{unit}/lessons', [CourseManagementController::class, 'storeLesson'])->name('courses.units.lessons.store');
+        Route::delete('/courses/{course}/lessons/{lesson}', [CourseManagementController::class, 'destroyLesson'])->name('courses.lessons.destroy');
 
         Route::post('/bundles', [CourseManagementController::class, 'storeBundle'])->name('bundles.store');
         Route::patch('/bundles/{bundle}/publish', [CourseManagementController::class, 'toggleBundlePublish'])->name('bundles.publish');

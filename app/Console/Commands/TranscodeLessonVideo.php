@@ -15,7 +15,7 @@ class TranscodeLessonVideo extends Command
     protected $signature = 'lms:transcode-video
                             {source : Disk-relative path to the source video file}
                             {slug : Lesson slug identifier for the output stream}
-                            {--disk=local : Filesystem disk containing the source video}';
+                            {--disk= : Filesystem disk containing the source video (defaults to stream_disk)}';
 
     /**
      * The console command description.
@@ -31,7 +31,7 @@ class TranscodeLessonVideo extends Command
     {
         $source = (string) $this->argument('source');
         $slug = (string) $this->argument('slug');
-        $disk = (string) $this->option('disk');
+        $disk = (string) ($this->option('disk') ?: $streams->streamDisk());
 
         $this->info("Transcoding [{$source}] from disk [{$disk}] into HLS stream [{$slug}]...");
 

@@ -41,6 +41,7 @@ class LandingCatalog
         if (Schema::hasTable('courses')) {
             if (Course::query()->exists() || ! app()->runningUnitTests()) {
                 return Course::query()
+                    ->with('units.lessons')
                     ->where('is_published', true)
                     ->orderBy('id')
                     ->get()
@@ -379,7 +380,7 @@ class LandingCatalog
     public static function findCourse(string $courseId, bool $includeDrafts = false): ?array
     {
         if (Schema::hasTable('courses')) {
-            $query = Course::query()->where('slug', $courseId);
+            $query = Course::query()->with('units.lessons')->where('slug', $courseId);
             if (! $includeDrafts) {
                 $query->where('is_published', true);
             }

@@ -11,10 +11,13 @@
         'userEmail' => auth()->user()?->email,
         'enrolledCourseIds' => array_values($enrolledCourseIds),
         'bundles' => $bundles,
+        'razorpayConfigured' => app(\App\Services\RazorpayService::class)->isConfigured(),
         'routes' => [
             'validateCoupon' => route('coupons.validate'),
             'redeemCoupon' => route('coupons.redeem'),
             'landingPurchase' => route('landing.purchase'),
+            'razorpayOrder' => route('razorpay.order'),
+            'razorpayVerify' => route('razorpay.verify'),
             'checkoutShow' => route('checkout.show'),
             'checkoutAuth' => route('checkout.auth'),
             'checkoutIntent' => route('checkout.intent'),
@@ -36,6 +39,7 @@
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=plus-jakarta-sans:400,500,600,700,800|jetbrains-mono:500,700" rel="stylesheet" />
 
+        <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
         @vite(['resources/css/app.css', 'resources/js/landing.js'])
     </head>
     <body class="bg-[#F8F7FC] font-sans text-slate-900 antialiased selection:bg-brand-200 selection:text-brand-950">

@@ -6,9 +6,12 @@ use Database\Factories\CourseFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'slug',
+    'redeem_code',
     'title',
     'subtitle',
     'category',
@@ -53,12 +56,107 @@ class Course extends Model
     ];
 
     /**
+     * Get the free-unlock coupon linked to this course's redeem code.
+     */
+    public function redeemCoupon(): HasOne
+    {
+        return $this->hasOne(Coupon::class, 'code', 'redeem_code');
+    }
+
+    /**
+     * Get the units (modules) belonging to this course in display order.
+     */
+    public function units(): HasMany
+    {
+        return $this->hasMany(CourseUnit::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * Get all lesson videos across all units of this course.
+     */
+    public function lessons(): HasMany
+    {
+        return $this->hasMany(CourseLesson::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * Synchronize summary fields (video_slug, video_slugs, lessons_count, curriculum) from units and lessons.
+     */
+    public function syncMetadataFromUnits(): void
+    {
+        $units = $this->units()->with('lessons')->get();
+        if ($units->isEmpty()) {
+            return;
+        }
+
+        $videoSlugs = [];
+        $curriculum = [];
+        $lessonCount = 0;
+
+        foreach ($units as $unit) {
+            $unitLessons = $unit->lessons;
+            $lessonCount += $unitLessons->count();
+
+            foreach ($unitLessons as $lesson) {
+                if (is_string($lesson->video_slug) && $lesson->video_slug !== '' && ! in_array($lesson->video_slug, $videoSlugs, true)) {
+                    $videoSlugs[] = $lesson->video_slug;
+                }
+            }
+
+            $curriculum[] = [
+                'title' => $unit->title,
+                'description' => $unit->description,
+                'meta' => $unitLessons->count().' '.($unitLessons->count() === 1 ? 'lesson' : 'lessons'),
+            ];
+        }
+
+        $this->forceFill([
+            'video_slug' => $videoSlugs[0] ?? $this->video_slug,
+            'video_slugs' => count($videoSlugs) > 0 ? $videoSlugs : ($this->video_slugs ?? []),
+            'lessons_count' => max(1, $lessonCount),
+            'curriculum' => $curriculum,
+        ])->save();
+    }
+
+    /**
      * Convert the Course model to the catalog array shape used across views and JS.
      *
      * @return array<string, mixed>
      */
     public function toCatalogArray(): array
     {
+        $unitsCollection = $this->relationLoaded('units')
+            ? $this->units
+            : $this->units()->with('lessons')->get();
+
+        $unitsPayload = $unitsCollection->map(static function (CourseUnit $unit): array {
+            $lessons = $unit->relationLoaded('lessons') ? $unit->lessons : $unit->lessons()->get();
+
+            return [
+                'id' => $unit->id,
+                'title' => $unit->title,
+                'description' => $unit->description,
+                'lessons' => $lessons->map(static fn (CourseLesson $lesson): array => [
+                    'id' => $lesson->id,
+                    'title' => $lesson->title,
+                    'description' => $lesson->description,
+                    'videoSlug' => $lesson->video_slug,
+                    'duration' => $lesson->duration,
+                    'isFreePreview' => (bool) $lesson->is_free_preview,
+                ])->values()->all(),
+            ];
+        })->values()->all();
+
+        $curriculum = count($unitsPayload) > 0
+            ? array_map(static fn (array $unit): array => [
+                'title' => $unit['title'],
+                'description' => $unit['description'],
+                'meta' => count($unit['lessons']).' '.(count($unit['lessons']) === 1 ? 'lesson' : 'lessons'),
+            ], $unitsPayload)
+            : ($this->curriculum ?: [
+                ['title' => 'Module 1: Core Concepts & Video Walkthrough', 'description' => $this->subtitle, 'meta' => "{$this->lessons_count} lessons • {$this->duration}"],
+            ]);
+
         return [
             'id' => $this->slug,
             'dbId' => $this->id,
@@ -74,6 +172,8 @@ class Course extends Model
             'students' => $this->students_label,
             'duration' => $this->duration,
             'lessons' => (int) $this->lessons_count,
+            'unitsCount' => count($unitsPayload),
+            'units' => $unitsPayload,
             'price' => (int) $this->price,
             'originalPrice' => (int) $this->original_price,
             'badge' => $this->badge,
@@ -87,9 +187,7 @@ class Course extends Model
                 'Master core concepts with structured video lessons',
                 'Apply practical skills in guided real-world exercises',
             ],
-            'curriculum' => $this->curriculum ?: [
-                ['title' => 'Module 1: Core Concepts & Video Walkthrough', 'meta' => "{$this->lessons_count} lessons • {$this->duration}"],
-            ],
+            'curriculum' => $curriculum,
             'isPublished' => (bool) $this->is_published,
         ];
     }
@@ -108,6 +206,12 @@ class Course extends Model
         foreach ($this->video_slugs ?? [] as $slug) {
             if (is_string($slug) && $slug !== '' && ! in_array($slug, $slugs, true)) {
                 $slugs[] = $slug;
+            }
+        }
+        $lessons = $this->relationLoaded('lessons') ? $this->lessons : $this->lessons()->get(['video_slug']);
+        foreach ($lessons as $lesson) {
+            if (is_string($lesson->video_slug) && $lesson->video_slug !== '' && ! in_array($lesson->video_slug, $slugs, true)) {
+                $slugs[] = $lesson->video_slug;
             }
         }
 
