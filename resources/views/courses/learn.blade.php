@@ -53,6 +53,7 @@
                     <div class="aspect-video bg-black">
                         <video
                             id="dash-hls-video"
+                            @if ($mode === 'raw') src="{{ $streamUrl }}" @endif
                             controls
                             playsinline
                             class="h-full w-full"
@@ -272,7 +273,7 @@
                                             @endif
                                             <div class="mt-1 flex items-center gap-2 text-[10px] {{ $isCurrent ? 'text-amber-200' : 'text-slate-400' }}">
                                                 <span class="font-mono">{{ $lesson->duration }}</span>
-                                                @if ($lesson->video_slug)
+                                                @if ($lesson->video_slug || $lesson->video_url)
                                                     <span>&bull; Video ready</span>
                                                 @endif
                                             </div>

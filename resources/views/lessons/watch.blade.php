@@ -19,6 +19,7 @@
             <div class="aspect-video bg-black">
                 <video
                     id="dash-hls-video"
+                    @if ($mode === 'raw') src="{{ $streamUrl }}" @endif
                     controls
                     playsinline
                     class="h-full w-full"

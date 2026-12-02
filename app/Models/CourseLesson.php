@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'title',
     'description',
     'video_slug',
+    'video_url',
     'duration',
     'is_free_preview',
     'sort_order',

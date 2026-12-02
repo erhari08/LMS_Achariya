@@ -91,17 +91,11 @@ class LessonStreamService
     }
 
     /**
-     * Find a raw source video path in videos/ on the stream disk matching the given slug.
+     * Find a raw source video path in videos/ or bucket root on the stream disk matching the given slug.
      */
     public function findRawVideoPath(string $slug): ?string
     {
-        $disk = $this->disk();
-
-        if (! $disk->exists('videos')) {
-            return null;
-        }
-
-        foreach ($disk->files('videos') as $file) {
+        foreach ($this->sourceVideoFiles() as $file) {
             $extension = strtolower(pathinfo($file, PATHINFO_EXTENSION));
             if (! in_array($extension, self::VIDEO_EXTENSIONS, true)) {
                 continue;
@@ -171,6 +165,124 @@ class LessonStreamService
     }
 
     /**
+     * Generate a temporary signed URL targeting an explicit object key on the stream disk.
+     */
+    public function signedObjectStreamUrl(string $objectPath, int $minutes = 60): string
+    {
+        $slug = Str::slug(pathinfo($objectPath, PATHINFO_FILENAME)) ?: 'minio-video';
+
+        return URL::temporarySignedRoute('lessons.stream.raw', now()->addMinutes($minutes), [
+            'slug' => $slug,
+            'path' => $objectPath,
+        ]);
+    }
+
+    /**
+     * Resolve playback mode ('hls', 'raw', or 'missing') and stream URL from a video slug or MinIO/external URL.
+     *
+     * @return array{mode: string, streamUrl: ?string}
+     */
+    public function resolvePlayback(?string $videoSlug, ?string $videoUrl = null): array
+    {
+        $trimmedUrl = is_string($videoUrl) ? trim($videoUrl) : '';
+        if ($trimmedUrl !== '') {
+            $objectKey = $this->extractStreamObjectKey($trimmedUrl);
+            if ($objectKey !== null && $this->disk()->exists($objectKey)) {
+                $isHls = str_ends_with(strtolower($objectKey), '.m3u8');
+
+                return [
+                    'mode' => $isHls ? 'hls' : 'raw',
+                    'streamUrl' => $isHls && ! $this->isLocalStreamDisk()
+                        ? $this->temporaryRawVideoUrl($objectKey)
+                        : $this->signedObjectStreamUrl($objectKey),
+                ];
+            }
+
+            if (preg_match('#^https?://#i', $trimmedUrl) === 1) {
+                $urlPath = strtolower((string) parse_url($trimmedUrl, PHP_URL_PATH));
+
+                return [
+                    'mode' => str_ends_with($urlPath, '.m3u8') ? 'hls' : 'raw',
+                    'streamUrl' => $trimmedUrl,
+                ];
+            }
+        }
+
+        $trimmedSlug = is_string($videoSlug) ? trim($videoSlug) : '';
+        if ($trimmedSlug !== '') {
+            if ($this->hasStream($trimmedSlug)) {
+                return [
+                    'mode' => 'hls',
+                    'streamUrl' => $this->signedPlaylistUrl($trimmedSlug),
+                ];
+            }
+
+            if ($this->findRawVideoPath($trimmedSlug) !== null) {
+                return [
+                    'mode' => 'raw',
+                    'streamUrl' => $this->signedRawVideoUrl($trimmedSlug),
+                ];
+            }
+        }
+
+        return [
+            'mode' => 'missing',
+            'streamUrl' => null,
+        ];
+    }
+
+    /**
+     * Extract a bucket-relative object key from a MinIO/S3 URL or relative path when applicable.
+     */
+    public function extractStreamObjectKey(string $videoUrl): ?string
+    {
+        $trimmed = trim($videoUrl);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $candidate = null;
+        $scheme = strtolower((string) parse_url($trimmed, PHP_URL_SCHEME));
+
+        if ($scheme === '' && preg_match('#^https?://#i', $trimmed) !== 1) {
+            $candidate = ltrim(str_replace('\\', '/', $trimmed), '/');
+        } elseif (in_array($scheme, ['minio', 's3'], true)) {
+            $bucket = (string) config("filesystems.disks.{$this->streamDisk()}.bucket", '');
+            $host = (string) parse_url($trimmed, PHP_URL_HOST);
+            $path = rawurldecode(ltrim((string) parse_url($trimmed, PHP_URL_PATH), '/'));
+
+            if ($bucket === '' || strcasecmp($host, $bucket) === 0) {
+                $candidate = $path;
+            }
+        } elseif (in_array($scheme, ['http', 'https'], true)) {
+            $bucket = (string) config("filesystems.disks.{$this->streamDisk()}.bucket", '');
+            $host = strtolower((string) parse_url($trimmed, PHP_URL_HOST));
+            $path = rawurldecode(ltrim((string) parse_url($trimmed, PHP_URL_PATH), '/'));
+
+            if (preg_match('#^api/v\d+/download-shared-object/([A-Za-z0-9\-_=]+)$#', $path, $matches) === 1) {
+                $token = strtr($matches[1], '-_', '+/');
+                $padded = str_pad($token, (int) (ceil(strlen($token) / 4) * 4), '=', STR_PAD_RIGHT);
+                $decodedUrl = base64_decode($padded, true);
+                if (is_string($decodedUrl) && preg_match('#^https?://#i', $decodedUrl) === 1) {
+                    return $this->extractStreamObjectKey($decodedUrl);
+                }
+            }
+
+            if ($bucket !== '' && str_starts_with($path, $bucket.'/')) {
+                $candidate = substr($path, strlen($bucket) + 1);
+            } elseif ($bucket !== '' && str_starts_with($host, strtolower($bucket).'.')) {
+                $candidate = $path;
+            }
+        }
+
+        if ($candidate === null || $candidate === '' || str_contains($candidate, '..')) {
+            return null;
+        }
+
+        return $candidate;
+    }
+
+    /**
      * List all transcoded HLS lesson streams available on the stream disk.
      *
      * @return array<int, array{slug: string, title: string, mode: string, signedUrl: string, watchUrl: string, variants: array<int, string>, updatedAt: string}>
@@ -207,19 +319,14 @@ class LessonStreamService
     }
 
     /**
-     * List raw source video files placed in storage/app/private/videos.
+     * List raw source video files placed in videos/ or bucket root on the stream disk.
      *
      * @return array<int, array{filename: string, path: string, sizeMb: string, slug: string, isTranscoded: bool, watchUrl: string, rawUrl: string}>
      */
     public function listSourceVideos(): array
     {
         $disk = $this->disk();
-
-        if (! $disk->exists('videos')) {
-            return [];
-        }
-
-        $files = $disk->files('videos');
+        $files = $this->sourceVideoFiles();
         $videos = [];
 
         foreach ($files as $file) {
@@ -243,6 +350,27 @@ class LessonStreamService
         }
 
         return $videos;
+    }
+
+    /**
+     * Collect candidate source video object paths from videos/ and bucket root.
+     *
+     * @return array<int, string>
+     */
+    private function sourceVideoFiles(): array
+    {
+        $disk = $this->disk();
+        $files = [];
+
+        if (! $this->isLocalStreamDisk() || $disk->exists('videos')) {
+            $files = array_merge($files, $disk->files('videos'));
+        }
+
+        if (! $this->isLocalStreamDisk()) {
+            $files = array_merge($files, $disk->files(''));
+        }
+
+        return array_values(array_unique($files));
     }
 
     /**

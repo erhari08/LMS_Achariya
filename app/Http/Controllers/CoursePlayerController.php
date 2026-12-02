@@ -76,18 +76,13 @@ class CoursePlayerController extends Controller
             : null;
 
         $videoSlug = $activeLesson?->video_slug ?: $course->video_slug;
-        $mode = 'missing';
-        $streamUrl = null;
+        $videoUrl = $activeLesson !== null
+            ? ($activeLesson->video_url ?: ($activeLesson->video_slug ? null : $course->video_url))
+            : $course->video_url;
 
-        if (is_string($videoSlug) && $videoSlug !== '') {
-            if ($this->streams->hasStream($videoSlug)) {
-                $mode = 'hls';
-                $streamUrl = $this->streams->signedPlaylistUrl($videoSlug);
-            } elseif ($this->streams->findRawVideoPath($videoSlug) !== null) {
-                $mode = 'raw';
-                $streamUrl = $this->streams->signedRawVideoUrl($videoSlug);
-            }
-        }
+        $playback = $this->streams->resolvePlayback($videoSlug, $videoUrl);
+        $mode = $playback['mode'];
+        $streamUrl = $playback['streamUrl'];
 
         $totalLessons = $flatLessons->count();
         $completedCount = count(array_intersect($completedLessonIds, $flatLessons->pluck('id')->all()));

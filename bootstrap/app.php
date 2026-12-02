@@ -6,6 +6,22 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 
+$currentTempDir = sys_get_temp_dir();
+if ($currentTempDir === '' || ! is_dir($currentTempDir) || ! is_writable($currentTempDir)) {
+    $fallbackTempDir = dirname(__DIR__).DIRECTORY_SEPARATOR.'storage'.DIRECTORY_SEPARATOR.'framework'.DIRECTORY_SEPARATOR.'cache'.DIRECTORY_SEPARATOR.'temp';
+    if (! is_dir($fallbackTempDir)) {
+        @mkdir($fallbackTempDir, 0775, true);
+    }
+    if (is_dir($fallbackTempDir) && is_writable($fallbackTempDir)) {
+        putenv("TMP={$fallbackTempDir}");
+        putenv("TEMP={$fallbackTempDir}");
+        $_ENV['TMP'] = $fallbackTempDir;
+        $_ENV['TEMP'] = $fallbackTempDir;
+        $_SERVER['TMP'] = $fallbackTempDir;
+        $_SERVER['TEMP'] = $fallbackTempDir;
+    }
+}
+
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
         web: __DIR__.'/../routes/web.php',

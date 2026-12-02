@@ -81,6 +81,7 @@ class CourseManagementController extends Controller
             'original_price' => ['required', 'integer', 'min:1', 'max:10000'],
             'badge' => ['nullable', 'string', 'max:40'],
             'existing_video_slug' => ['nullable', 'string', 'max:100'],
+            'video_url' => ['nullable', 'string', 'max:2000'],
             'video' => ['nullable', 'file', 'mimes:mp4,mov,mkv,webm', 'max:204800'],
             'video_slug_input' => ['nullable', 'string', 'max:80'],
             'transcode_now' => ['nullable', 'boolean'],
@@ -97,6 +98,7 @@ class CourseManagementController extends Controller
             'units.*.lessons.*.description' => ['nullable', 'string', 'max:2000'],
             'units.*.lessons.*.duration' => ['nullable', 'string', 'max:40'],
             'units.*.lessons.*.existing_video_slug' => ['nullable', 'string', 'max:100'],
+            'units.*.lessons.*.video_url' => ['nullable', 'string', 'max:2000'],
             'units.*.lessons.*.video' => ['nullable', 'file', 'mimes:mp4,mov,mkv,webm', 'max:204800'],
             'units.*.lessons.*.transcode_now' => ['nullable', 'boolean'],
             'units.*.lessons.*.is_free_preview' => ['nullable', 'boolean'],
@@ -112,6 +114,9 @@ class CourseManagementController extends Controller
             $request->boolean('transcode_now'),
             $slug,
         );
+        $courseVideoUrl = $request->file('video') === null
+            ? $this->normalizeVideoUrl($validated['video_url'] ?? null)
+            : null;
 
         [$preparedUnits, $unitWarnings] = $this->prepareSubmittedUnits($request, $validated['units'] ?? [], $slug);
         if ($unitWarnings !== []) {
@@ -120,17 +125,22 @@ class CourseManagementController extends Controller
 
         $unitVideoSlugs = [];
         $unitLessonCount = 0;
+        $firstUnitVideoUrl = null;
         foreach ($preparedUnits as $unitData) {
             foreach ($unitData['lessons'] as $lessonData) {
                 $unitLessonCount++;
                 if ($lessonData['video_slug'] !== null && ! in_array($lessonData['video_slug'], $unitVideoSlugs, true)) {
                     $unitVideoSlugs[] = $lessonData['video_slug'];
                 }
+                if ($firstUnitVideoUrl === null && $lessonData['video_url'] !== null) {
+                    $firstUnitVideoUrl = $lessonData['video_url'];
+                }
             }
         }
 
         $allVideoSlugs = array_values(array_unique(array_filter([$videoSlug, ...$unitVideoSlugs])));
         $primaryVideoSlug = $videoSlug ?: ($allVideoSlugs[0] ?? null);
+        $primaryVideoUrl = $courseVideoUrl ?: $firstUnitVideoUrl;
 
         $publishNow = $request->boolean('publish_now');
         $outcomes = $this->parseOutcomes($validated['outcomes_text'] ?? null);
@@ -152,6 +162,7 @@ class CourseManagementController extends Controller
             $redeemMaxUses,
             $validated,
             $primaryVideoSlug,
+            $primaryVideoUrl,
             $allVideoSlugs,
             $preparedUnits,
             $unitLessonCount,
@@ -186,6 +197,7 @@ class CourseManagementController extends Controller
                 'badge_tone' => $publishNow ? 'emerald' : 'amber',
                 'illustration' => $this->illustrationForCategory($validated['category']),
                 'video_slug' => $primaryVideoSlug,
+                'video_url' => $primaryVideoUrl,
                 'video_slugs' => $allVideoSlugs,
                 'outcomes' => $outcomes,
                 'curriculum' => $curriculumSummary,
@@ -210,13 +222,14 @@ class CourseManagementController extends Controller
                             'title' => $lessonData['title'],
                             'description' => $lessonData['description'],
                             'video_slug' => $lessonData['video_slug'],
+                            'video_url' => $lessonData['video_url'],
                             'duration' => $lessonData['duration'],
                             'is_free_preview' => $lessonData['is_free_preview'],
                             'sort_order' => $lessonOrder++,
                         ]);
                     }
                 }
-            } elseif ($primaryVideoSlug !== null) {
+            } elseif ($primaryVideoSlug !== null || $primaryVideoUrl !== null) {
                 $defaultUnit = CourseUnit::query()->create([
                     'course_id' => $course->id,
                     'title' => 'Unit 1: Core Concepts & Guided Video',
@@ -230,6 +243,7 @@ class CourseManagementController extends Controller
                     'title' => $validated['title'].' — Introduction',
                     'description' => $validated['subtitle'],
                     'video_slug' => $primaryVideoSlug,
+                    'video_url' => $primaryVideoUrl,
                     'duration' => $validated['duration'],
                     'is_free_preview' => true,
                     'sort_order' => 1,
@@ -295,6 +309,7 @@ class CourseManagementController extends Controller
             'original_price' => ['required', 'integer', 'min:1', 'max:10000'],
             'badge' => ['nullable', 'string', 'max:40'],
             'existing_video_slug' => ['nullable', 'string', 'max:100'],
+            'video_url' => ['nullable', 'string', 'max:2000'],
             'video' => ['nullable', 'file', 'mimes:mp4,mov,mkv,webm', 'max:204800'],
             'video_slug_input' => ['nullable', 'string', 'max:80'],
             'transcode_now' => ['nullable', 'boolean'],
@@ -320,6 +335,12 @@ class CourseManagementController extends Controller
             $course->slug,
         );
 
+        $videoUrl = $request->file('video') !== null
+            ? null
+            : ($request->has('video_url')
+                ? $this->normalizeVideoUrl($validated['video_url'] ?? null)
+                : $course->video_url);
+
         $videoSlugs = $course->allVideoSlugs();
         if ($videoSlug !== null && ! in_array($videoSlug, $videoSlugs, true)) {
             array_unshift($videoSlugs, $videoSlug);
@@ -337,6 +358,7 @@ class CourseManagementController extends Controller
             $course,
             $validated,
             $videoSlug,
+            $videoUrl,
             $videoSlugs,
             $isPublished,
             $redeemCode,
@@ -359,6 +381,7 @@ class CourseManagementController extends Controller
                 'original_price' => max($validated['original_price'], $validated['price']),
                 'badge' => ($validated['badge'] ?? '') !== '' ? $validated['badge'] : $course->badge,
                 'video_slug' => $videoSlug,
+                'video_url' => $videoUrl,
                 'video_slugs' => $videoSlugs,
                 'outcomes' => $this->parseOutcomes($validated['outcomes_text'] ?? null) ?: $course->outcomes,
                 'is_published' => $isPublished,
@@ -483,18 +506,23 @@ class CourseManagementController extends Controller
             'description' => ['nullable', 'string', 'max:2000'],
             'duration' => ['required', 'string', 'max:40'],
             'existing_video_slug' => ['nullable', 'string', 'max:100'],
+            'video_url' => ['nullable', 'string', 'max:2000'],
             'video' => ['nullable', 'file', 'mimes:mp4,mov,mkv,webm', 'max:204800'],
             'transcode_now' => ['nullable', 'boolean'],
             'is_free_preview' => ['nullable', 'boolean'],
         ]);
 
+        $uploadedFile = $request->file('video');
         [$videoSlug, $videoWarning] = $this->resolveAttachedVideo(
-            $request->file('video'),
+            $uploadedFile,
             null,
             $validated['existing_video_slug'] ?? null,
             $request->boolean('transcode_now'),
             $course->slug.'-u'.$unit->sort_order,
         );
+        $videoUrl = $uploadedFile === null
+            ? $this->normalizeVideoUrl($validated['video_url'] ?? null)
+            : null;
 
         $nextOrder = ((int) $unit->lessons()->max('sort_order')) + 1;
 
@@ -506,6 +534,7 @@ class CourseManagementController extends Controller
                 ? trim($validated['description'])
                 : null,
             'video_slug' => $videoSlug,
+            'video_url' => $videoUrl,
             'duration' => trim($validated['duration']),
             'is_free_preview' => $request->boolean('is_free_preview'),
             'sort_order' => $nextOrder,
@@ -625,7 +654,7 @@ class CourseManagementController extends Controller
      * Prepare submitted nested unit/lesson inputs and handle any uploaded lesson video files.
      *
      * @param  array<int|string, array<string, mixed>>  $rawUnits
-     * @return array{0: array<int, array{title: string, description: ?string, lessons: array<int, array{title: string, description: ?string, duration: string, video_slug: ?string, is_free_preview: bool}>}>, 1: array<int, string>}
+     * @return array{0: array<int, array{title: string, description: ?string, lessons: array<int, array{title: string, description: ?string, duration: string, video_slug: ?string, video_url: ?string, is_free_preview: bool}>}>, 1: array<int, string>}
      */
     private function prepareSubmittedUnits(Request $request, array $rawUnits, string $courseSlug): array
     {
@@ -643,11 +672,12 @@ class CourseManagementController extends Controller
                 $lessonDescription = trim((string) ($lessonInput['description'] ?? ''));
                 $lessonDuration = trim((string) ($lessonInput['duration'] ?? '')) ?: '12m 00s';
                 $existingSlug = trim((string) ($lessonInput['existing_video_slug'] ?? ''));
+                $lessonVideoUrl = $this->normalizeVideoUrl(is_string($lessonInput['video_url'] ?? null) ? $lessonInput['video_url'] : null);
                 $uploadedFile = $request->file("units.{$unitKey}.lessons.{$lessonKey}.video");
                 $transcodeNow = filter_var($lessonInput['transcode_now'] ?? false, FILTER_VALIDATE_BOOLEAN);
                 $isFreePreview = filter_var($lessonInput['is_free_preview'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
-                if ($lessonTitle === '' && $uploadedFile === null && $existingSlug === '') {
+                if ($lessonTitle === '' && $uploadedFile === null && $existingSlug === '' && $lessonVideoUrl === null) {
                     continue;
                 }
 
@@ -668,6 +698,7 @@ class CourseManagementController extends Controller
                     'description' => $lessonDescription !== '' ? $lessonDescription : null,
                     'duration' => $lessonDuration,
                     'video_slug' => $resolvedVideoSlug,
+                    'video_url' => $uploadedFile === null ? $lessonVideoUrl : null,
                     'is_free_preview' => $isFreePreview,
                 ];
             }
@@ -684,6 +715,20 @@ class CourseManagementController extends Controller
         }
 
         return [$prepared, $warnings];
+    }
+
+    /**
+     * Normalize an optional MinIO or direct video URL input.
+     */
+    private function normalizeVideoUrl(?string $value): ?string
+    {
+        if ($value === null) {
+            return null;
+        }
+
+        $trimmed = trim($value);
+
+        return $trimmed !== '' ? $trimmed : null;
     }
 
     /**
@@ -709,6 +754,13 @@ class CourseManagementController extends Controller
         $filename = $slug.'-'.time().'.'.$file->getClientOriginalExtension();
         $streamDisk = $this->streams->streamDisk();
         $storedPath = $file->storeAs('videos', $filename, $streamDisk);
+
+        if (! is_string($storedPath) || $storedPath === '') {
+            return [
+                null,
+                "Failed to upload video [{$filename}] to [{$streamDisk}] storage. Check your storage connection and PHP temp permissions.",
+            ];
+        }
 
         $resolvedSlug = Str::slug(pathinfo($filename, PATHINFO_FILENAME));
 

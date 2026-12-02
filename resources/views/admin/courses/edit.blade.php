@@ -111,6 +111,17 @@
                 </select>
             </div>
             <div>
+                <label for="edit-video-url" class="block text-xs font-semibold text-slate-600">Or Paste MinIO Video URL</label>
+                <input
+                    id="edit-video-url"
+                    name="video_url"
+                    type="text"
+                    value="{{ old('video_url', $course->video_url) }}"
+                    placeholder="http://127.0.0.1:9000/lmsacharya/videos/lesson.mp4 or videos/lesson.mp4"
+                    class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs focus:border-brand-500 focus:outline-none"
+                />
+            </div>
+            <div>
                 <label for="edit-upload-video" class="block text-xs font-semibold text-slate-600">Or Upload Replacement / Additional Video</label>
                 <input id="edit-upload-video" name="video" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska" class="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs" />
             </div>
@@ -240,11 +251,11 @@
                                     @if ($lesson->description)
                                         <p class="text-slate-600 leading-relaxed">{{ $lesson->description }}</p>
                                     @endif
-                                    @if ($lesson->video_slug)
+                                    @if ($lesson->video_slug || $lesson->video_url)
                                         <p class="text-[11px]">
                                             Video:
-                                            <a href="{{ route('courses.learn', ['course' => $course->slug, 'lesson' => $lesson->id]) }}" class="font-mono font-bold text-brand-700 hover:underline">
-                                                {{ $lesson->video_slug }}
+                                            <a href="{{ route('courses.learn', ['course' => $course->slug, 'lesson' => $lesson->id]) }}" class="font-mono font-bold text-brand-700 hover:underline break-all">
+                                                {{ $lesson->video_slug ?: $lesson->video_url }}
                                             </a>
                                         </p>
                                     @else
@@ -278,13 +289,19 @@
                         <textarea name="description" rows="2" placeholder="Video lesson description, formulas, or takeaways..." class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-brand-500 focus:bg-white focus:outline-none"></textarea>
                         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <select name="existing_video_slug" class="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold">
-                                <option value="">-- Select existing video or upload --</option>
+                                <option value="">-- Select existing video or upload/paste URL --</option>
                                 @foreach ($playableLessons as $lessonOpt)
                                     <option value="{{ $lessonOpt['slug'] }}">{{ $lessonOpt['label'] }}</option>
                                 @endforeach
                             </select>
                             <input name="video" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska" class="block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700 file:mr-2 file:rounded-md file:border-0 file:bg-brand-700 file:px-2.5 file:py-1 file:text-[11px] file:font-bold file:text-white" />
                         </div>
+                        <input
+                            name="video_url"
+                            type="text"
+                            placeholder="Or paste MinIO Video URL (e.g. http://127.0.0.1:9000/lmsacharya/videos/lesson.mp4)"
+                            class="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs focus:border-brand-500 focus:bg-white focus:outline-none"
+                        />
                         <div class="flex flex-wrap items-center justify-between gap-3">
                             <div class="flex flex-wrap items-center gap-4 text-xs font-semibold text-slate-700">
                                 <label class="flex items-center gap-1.5">

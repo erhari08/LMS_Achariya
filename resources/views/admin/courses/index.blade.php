@@ -102,6 +102,10 @@
                                         <a href="{{ route('courses.learn', ['course' => $course->slug]) }}" class="mt-0.5 inline-flex rounded-md bg-sky-50 px-2 py-0.5 font-mono text-[11px] font-bold text-sky-800 hover:underline">
                                             {{ $course->video_slug }}
                                         </a>
+                                    @elseif ($course->video_url)
+                                        <a href="{{ route('courses.learn', ['course' => $course->slug]) }}" title="{{ $course->video_url }}" class="mt-0.5 inline-flex max-w-[180px] truncate rounded-md bg-indigo-50 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-800 hover:underline">
+                                            MinIO URL: {{ basename((string) parse_url($course->video_url, PHP_URL_PATH)) ?: $course->video_url }}
+                                        </a>
                                     @else
                                         <span class="text-[11px] text-slate-400">No video linked</span>
                                     @endif
@@ -229,6 +233,19 @@
                     </div>
                 </div>
 
+                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-2">
+                    <label for="course-video-url" class="block text-xs font-bold text-slate-700">Course MinIO Video URL (Optional)</label>
+                    <input
+                        id="course-video-url"
+                        name="video_url"
+                        type="text"
+                        value="{{ old('video_url') }}"
+                        placeholder="http://127.0.0.1:9000/lmsacharya/videos/intro.mp4 or videos/intro.mp4"
+                        class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs focus:border-brand-500 focus:outline-none"
+                    />
+                    <p class="text-[11px] text-slate-500">Paste a MinIO bucket object URL, relative MinIO path, or direct MP4/HLS URL instead of uploading.</p>
+                </div>
+
                 <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 space-y-3">
                     <div class="flex items-center justify-between gap-2">
                         <div>
@@ -292,11 +309,17 @@
                                         class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-brand-500 focus:outline-none"
                                     ></textarea>
                                     <select name="units[0][lessons][0][existing_video_slug]" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800">
-                                        <option value="">-- Select existing video or upload below --</option>
+                                        <option value="">-- Select existing video or upload/paste URL below --</option>
                                         @foreach ($playableLessons as $lesson)
                                             <option value="{{ $lesson['slug'] }}">{{ $lesson['label'] }}</option>
                                         @endforeach
                                     </select>
+                                    <input
+                                        name="units[0][lessons][0][video_url]"
+                                        type="text"
+                                        placeholder="MinIO Video URL (e.g. http://127.0.0.1:9000/lmsacharya/videos/lesson.mp4)"
+                                        class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-[11px] focus:border-brand-500 focus:outline-none"
+                                    />
                                     <input
                                         name="units[0][lessons][0][video]"
                                         type="file"
@@ -543,6 +566,7 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
             <textarea name="units[${unitIdx}][lessons][${lessonIdx}][description]" rows="2" placeholder="Lesson video description & key topics..." class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-brand-500 focus:outline-none"></textarea>
             <select name="units[${unitIdx}][lessons][${lessonIdx}][existing_video_slug]" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800">${videoOptionsHtml}</select>
+            <input name="units[${unitIdx}][lessons][${lessonIdx}][video_url]" type="text" placeholder="MinIO Video URL (e.g. http://127.0.0.1:9000/lmsacharya/videos/lesson.mp4)" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-[11px] focus:border-brand-500 focus:outline-none" />
             <input name="units[${unitIdx}][lessons][${lessonIdx}][video]" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska" class="block w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-700 file:mr-2 file:rounded-md file:border-0 file:bg-brand-700 file:px-2 file:py-0.5 file:text-[10px] file:font-bold file:text-white" />
             <div class="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
                 <label class="flex items-center gap-1.5">

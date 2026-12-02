@@ -60,8 +60,18 @@ class LessonStreamController extends Controller
     {
         abort_unless($request->hasValidSignature(), 403);
 
-        $relativePath = $this->streams->findRawVideoPath($slug);
-        abort_unless($relativePath !== null, 404, 'Lesson video not found.');
+        $explicitPath = $request->query('path');
+        if (is_string($explicitPath) && trim($explicitPath) !== '') {
+            $relativePath = ltrim(str_replace('\\', '/', trim($explicitPath)), '/');
+            abort_if(
+                str_contains($relativePath, '..') || ! $this->streams->disk()->exists($relativePath),
+                404,
+                'Lesson video not found.',
+            );
+        } else {
+            $relativePath = $this->streams->findRawVideoPath($slug);
+            abort_unless($relativePath !== null, 404, 'Lesson video not found.');
+        }
 
         if (! $this->streams->isLocalStreamDisk()) {
             return redirect()->away($this->streams->temporaryRawVideoUrl($relativePath));
@@ -180,6 +190,12 @@ class LessonStreamController extends Controller
         $streamDisk = $this->streams->streamDisk();
 
         $storedPath = $file->storeAs('videos', $filename, $streamDisk);
+
+        if (! is_string($storedPath) || $storedPath === '') {
+            return redirect()
+                ->route('home')
+                ->with('stream_error', "Failed to upload [{$filename}] to [{$streamDisk}] storage. Check your storage connection and PHP temp permissions.");
+        }
 
         if ($request->boolean('transcode_now')) {
             set_time_limit(300);

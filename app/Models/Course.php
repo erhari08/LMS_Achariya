@@ -32,6 +32,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
     'accent',
     'illustration',
     'video_slug',
+    'video_url',
     'video_slugs',
     'outcomes',
     'curriculum',
@@ -90,6 +91,7 @@ class Course extends Model
         }
 
         $videoSlugs = [];
+        $firstVideoUrl = null;
         $curriculum = [];
         $lessonCount = 0;
 
@@ -100,6 +102,9 @@ class Course extends Model
             foreach ($unitLessons as $lesson) {
                 if (is_string($lesson->video_slug) && $lesson->video_slug !== '' && ! in_array($lesson->video_slug, $videoSlugs, true)) {
                     $videoSlugs[] = $lesson->video_slug;
+                }
+                if ($firstVideoUrl === null && is_string($lesson->video_url) && trim($lesson->video_url) !== '') {
+                    $firstVideoUrl = trim($lesson->video_url);
                 }
             }
 
@@ -112,6 +117,7 @@ class Course extends Model
 
         $this->forceFill([
             'video_slug' => $videoSlugs[0] ?? $this->video_slug,
+            'video_url' => $firstVideoUrl ?? $this->video_url,
             'video_slugs' => count($videoSlugs) > 0 ? $videoSlugs : ($this->video_slugs ?? []),
             'lessons_count' => max(1, $lessonCount),
             'curriculum' => $curriculum,
@@ -141,6 +147,7 @@ class Course extends Model
                     'title' => $lesson->title,
                     'description' => $lesson->description,
                     'videoSlug' => $lesson->video_slug,
+                    'videoUrl' => $lesson->video_url,
                     'duration' => $lesson->duration,
                     'isFreePreview' => (bool) $lesson->is_free_preview,
                 ])->values()->all(),
@@ -182,6 +189,7 @@ class Course extends Model
             'accent' => $this->accent,
             'illustration' => $this->illustration,
             'videoSlug' => $this->video_slug,
+            'videoUrl' => $this->video_url,
             'videoSlugs' => $this->allVideoSlugs(),
             'outcomes' => $this->outcomes ?: [
                 'Master core concepts with structured video lessons',
