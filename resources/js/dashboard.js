@@ -1,4 +1,8 @@
+import { initDirectMinioUploads } from './direct-minio-upload';
+
 document.addEventListener('DOMContentLoaded', () => {
+    initDirectMinioUploads();
+
     // 1. Mobile Sidebar & Topbar Popovers
     const sidebar = document.getElementById('lms-sidebar');
     const backdrop = document.getElementById('lms-sidebar-backdrop');

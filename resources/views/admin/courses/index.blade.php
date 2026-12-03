@@ -176,7 +176,14 @@
             <span class="rounded-full bg-brand-100 px-2.5 py-0.5 text-[11px] font-bold text-brand-800 uppercase">New Course</span>
             <h2 class="mt-2 text-lg font-extrabold text-slate-900">Create Course &amp; Attach Video</h2>
 
-            <form action="{{ route('admin.courses.store') }}" method="POST" enctype="multipart/form-data" class="mt-4 flex flex-col gap-3">
+            <form
+                action="{{ route('admin.courses.store') }}"
+                method="POST"
+                enctype="multipart/form-data"
+                data-direct-minio-form="{{ $directUploadEnabled ? '1' : '0' }}"
+                data-presign-url="{{ route('admin.videos.presign', [], false) }}"
+                class="mt-4 flex flex-col gap-3"
+            >
                 @csrf
                 <div>
                     <label for="course-title" class="block text-xs font-bold text-slate-700">Course Title</label>
@@ -272,6 +279,7 @@
                             <input
                                 name="units[0][title]"
                                 type="text"
+                                value="{{ old('units.0.title') }}"
                                 placeholder="Unit Title (e.g. Unit 1: Core Foundations)"
                                 class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold focus:border-brand-500 focus:bg-white focus:outline-none"
                             />
@@ -280,7 +288,7 @@
                                 rows="2"
                                 placeholder="Unit description (what students will learn in this unit)..."
                                 class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs focus:border-brand-500 focus:bg-white focus:outline-none"
-                            ></textarea>
+                            >{{ old('units.0.description') }}</textarea>
 
                             <div class="unit-lessons-list space-y-2">
                                 <div class="lesson-builder-row rounded-xl border border-slate-100 bg-slate-50 p-2.5 space-y-2" data-lesson-index="0">
@@ -291,13 +299,14 @@
                                         <input
                                             name="units[0][lessons][0][title]"
                                             type="text"
+                                            value="{{ old('units.0.lessons.0.title') }}"
                                             placeholder="Lesson title"
                                             class="sm:col-span-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-brand-500 focus:outline-none"
                                         />
                                         <input
                                             name="units[0][lessons][0][duration]"
                                             type="text"
-                                            value="12m 00s"
+                                            value="{{ old('units.0.lessons.0.duration', '12m 00s') }}"
                                             placeholder="Duration"
                                             class="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-brand-500 focus:outline-none"
                                         />
@@ -307,25 +316,43 @@
                                         rows="2"
                                         placeholder="Lesson video description & key topics..."
                                         class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-brand-500 focus:outline-none"
-                                    ></textarea>
+                                    >{{ old('units.0.lessons.0.description') }}</textarea>
                                     <select name="units[0][lessons][0][existing_video_slug]" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800">
                                         <option value="">-- Select existing video or upload/paste URL below --</option>
                                         @foreach ($playableLessons as $lesson)
-                                            <option value="{{ $lesson['slug'] }}">{{ $lesson['label'] }}</option>
+                                            <option value="{{ $lesson['slug'] }}" {{ old('units.0.lessons.0.existing_video_slug') === $lesson['slug'] ? 'selected' : '' }}>{{ $lesson['label'] }}</option>
                                         @endforeach
                                     </select>
                                     <input
                                         name="units[0][lessons][0][video_url]"
                                         type="text"
+                                        value="{{ old('units.0.lessons.0.video_url') }}"
                                         placeholder="MinIO Video URL (e.g. http://127.0.0.1:9000/lmsacharya/videos/lesson.mp4)"
                                         class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-[11px] focus:border-brand-500 focus:outline-none"
                                     />
-                                    <input
-                                        name="units[0][lessons][0][video]"
-                                        type="file"
-                                        accept="video/mp4,video/quicktime,video/webm,video/x-matroska"
-                                        class="block w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-700 file:mr-2 file:rounded-md file:border-0 file:bg-brand-700 file:px-2 file:py-0.5 file:text-[10px] file:font-bold file:text-white"
-                                    />
+                                    <div data-direct-minio-field class="space-y-1">
+                                        <input
+                                            type="hidden"
+                                            name="units[0][lessons][0][uploaded_video_path]"
+                                            value="{{ old('units.0.lessons.0.uploaded_video_path') }}"
+                                            data-direct-minio-path
+                                        />
+                                        <input
+                                            name="units[0][lessons][0][video]"
+                                            type="file"
+                                            accept="video/mp4,video/quicktime,video/webm,video/x-matroska"
+                                            data-direct-minio-input
+                                            class="block w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-700 file:mr-2 file:rounded-md file:border-0 file:bg-brand-700 file:px-2 file:py-0.5 file:text-[10px] file:font-bold file:text-white"
+                                        />
+                                        <div data-direct-minio-status class="{{ old('units.0.lessons.0.uploaded_video_path') ? 'mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-[11px] text-emerald-800' : 'hidden' }}">
+                                            @if (old('units.0.lessons.0.uploaded_video_path'))
+                                                <div class="flex items-center justify-between gap-2 font-semibold">
+                                                    <span class="truncate">Uploaded directly to MinIO: {{ old('units.0.lessons.0.uploaded_video_path') }}</span>
+                                                    <button type="button" data-direct-minio-clear class="shrink-0 text-[10px] font-bold text-rose-600 hover:underline">Clear</button>
+                                                </div>
+                                            @endif
+                                        </div>
+                                    </div>
                                     <div class="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
                                         <label class="flex items-center gap-1.5">
                                             <input type="checkbox" name="units[0][lessons][0][transcode_now]" value="1" class="h-3.5 w-3.5 rounded accent-brand-700" />
@@ -567,7 +594,11 @@ document.addEventListener('DOMContentLoaded', () => {
             <textarea name="units[${unitIdx}][lessons][${lessonIdx}][description]" rows="2" placeholder="Lesson video description & key topics..." class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs focus:border-brand-500 focus:outline-none"></textarea>
             <select name="units[${unitIdx}][lessons][${lessonIdx}][existing_video_slug]" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800">${videoOptionsHtml}</select>
             <input name="units[${unitIdx}][lessons][${lessonIdx}][video_url]" type="text" placeholder="MinIO Video URL (e.g. http://127.0.0.1:9000/lmsacharya/videos/lesson.mp4)" class="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-[11px] focus:border-brand-500 focus:outline-none" />
-            <input name="units[${unitIdx}][lessons][${lessonIdx}][video]" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska" class="block w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-700 file:mr-2 file:rounded-md file:border-0 file:bg-brand-700 file:px-2 file:py-0.5 file:text-[10px] file:font-bold file:text-white" />
+            <div data-direct-minio-field class="space-y-1">
+                <input type="hidden" name="units[${unitIdx}][lessons][${lessonIdx}][uploaded_video_path]" value="" data-direct-minio-path />
+                <input name="units[${unitIdx}][lessons][${lessonIdx}][video]" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska" data-direct-minio-input class="block w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] text-slate-700 file:mr-2 file:rounded-md file:border-0 file:bg-brand-700 file:px-2 file:py-0.5 file:text-[10px] file:font-bold file:text-white" />
+                <div data-direct-minio-status class="hidden"></div>
+            </div>
             <div class="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
                 <label class="flex items-center gap-1.5">
                     <input type="checkbox" name="units[${unitIdx}][lessons][${lessonIdx}][transcode_now]" value="1" class="h-3.5 w-3.5 rounded accent-brand-700" />

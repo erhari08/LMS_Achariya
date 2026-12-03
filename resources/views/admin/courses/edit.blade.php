@@ -41,7 +41,15 @@
         </div>
     @endif
 
-    <form action="{{ route('admin.courses.update', $course) }}" method="POST" enctype="multipart/form-data" class="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs">
+    <form
+        action="{{ route('admin.courses.update', $course) }}"
+        method="POST"
+        enctype="multipart/form-data"
+        data-direct-minio-form="{{ $directUploadEnabled ? '1' : '0' }}"
+        data-presign-url="{{ route('admin.videos.presign', [], false) }}"
+        data-context-slug="{{ $course->slug }}"
+        class="space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-2xs"
+    >
         @csrf
         @method('PUT')
 
@@ -121,9 +129,18 @@
                     class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs focus:border-brand-500 focus:outline-none"
                 />
             </div>
-            <div>
+            <div data-direct-minio-field class="space-y-1">
                 <label for="edit-upload-video" class="block text-xs font-semibold text-slate-600">Or Upload Replacement / Additional Video</label>
-                <input id="edit-upload-video" name="video" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska" class="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs" />
+                <input type="hidden" name="uploaded_video_path" value="{{ old('uploaded_video_path') }}" data-direct-minio-path />
+                <input id="edit-upload-video" name="video" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska" data-direct-minio-input class="mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs" />
+                <div data-direct-minio-status class="{{ old('uploaded_video_path') ? 'mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-[11px] text-emerald-800' : 'hidden' }}">
+                    @if (old('uploaded_video_path'))
+                        <div class="flex items-center justify-between gap-2 font-semibold">
+                            <span class="truncate">Uploaded directly to MinIO: {{ old('uploaded_video_path') }}</span>
+                            <button type="button" data-direct-minio-clear class="shrink-0 text-[10px] font-bold text-rose-600 hover:underline">Clear</button>
+                        </div>
+                    @endif
+                </div>
             </div>
             <label class="flex items-center gap-2 text-xs font-semibold text-slate-700">
                 <input type="checkbox" name="transcode_now" value="1" class="h-4 w-4 rounded accent-brand-700" />
@@ -279,7 +296,15 @@
                     </div>
 
                     {{-- Add Lesson Video to this Unit --}}
-                    <form action="{{ route('admin.courses.units.lessons.store', [$course, $unit]) }}" method="POST" enctype="multipart/form-data" class="rounded-xl border border-brand-200/70 bg-white p-4 space-y-3">
+                    <form
+                        action="{{ route('admin.courses.units.lessons.store', [$course, $unit]) }}"
+                        method="POST"
+                        enctype="multipart/form-data"
+                        data-direct-minio-form="{{ $directUploadEnabled ? '1' : '0' }}"
+                        data-presign-url="{{ route('admin.videos.presign', [], false) }}"
+                        data-context-slug="{{ $course->slug }}-u{{ $unit->sort_order }}"
+                        class="rounded-xl border border-brand-200/70 bg-white p-4 space-y-3"
+                    >
                         @csrf
                         <p class="text-[11px] font-bold tracking-wider text-brand-700 uppercase">+ Add Video Lesson to {{ $unit->title }}</p>
                         <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -294,7 +319,11 @@
                                     <option value="{{ $lessonOpt['slug'] }}">{{ $lessonOpt['label'] }}</option>
                                 @endforeach
                             </select>
-                            <input name="video" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska" class="block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700 file:mr-2 file:rounded-md file:border-0 file:bg-brand-700 file:px-2.5 file:py-1 file:text-[11px] file:font-bold file:text-white" />
+                            <div data-direct-minio-field class="space-y-1">
+                                <input type="hidden" name="uploaded_video_path" value="" data-direct-minio-path />
+                                <input name="video" type="file" accept="video/mp4,video/quicktime,video/webm,video/x-matroska" data-direct-minio-input class="block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-700 file:mr-2 file:rounded-md file:border-0 file:bg-brand-700 file:px-2.5 file:py-1 file:text-[11px] file:font-bold file:text-white" />
+                                <div data-direct-minio-status class="hidden"></div>
+                            </div>
                         </div>
                         <input
                             name="video_url"

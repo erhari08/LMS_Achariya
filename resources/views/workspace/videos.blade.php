@@ -141,18 +141,35 @@
             <h2 class="mt-2 text-lg font-extrabold text-slate-900">Upload Lesson Video</h2>
             <p class="mt-1 text-xs text-slate-500">Only administrators can upload MP4/MOV/WEBM files and transcode them to 480p/720p HLS.</p>
 
-            <form action="{{ route('lessons.upload') }}" method="POST" enctype="multipart/form-data" class="mt-4 flex flex-col gap-3">
+            <form
+                action="{{ route('lessons.upload') }}"
+                method="POST"
+                enctype="multipart/form-data"
+                data-direct-minio-form="{{ ($directUploadEnabled ?? false) ? '1' : '0' }}"
+                data-presign-url="{{ route('admin.videos.presign', [], false) }}"
+                class="mt-4 flex flex-col gap-3"
+            >
                 @csrf
-                <div>
+                <div data-direct-minio-field>
                     <label for="upload-video-file" class="block text-xs font-bold text-slate-700">Video File</label>
+                    <input type="hidden" name="uploaded_video_path" value="{{ old('uploaded_video_path') }}" data-direct-minio-path />
                     <input
                         id="upload-video-file"
                         name="video"
                         type="file"
                         accept="video/mp4,video/quicktime,video/webm,video/x-matroska"
-                        required
+                        data-direct-minio-input
+                        @if (old('uploaded_video_path')) data-was-required="1" @else required @endif
                         class="mt-1 block w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-700 file:px-3 file:py-1 file:text-xs file:font-bold file:text-white"
                     />
+                    <div data-direct-minio-status class="{{ old('uploaded_video_path') ? 'mt-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-[11px] text-emerald-800' : 'hidden' }}">
+                        @if (old('uploaded_video_path'))
+                            <div class="flex items-center justify-between gap-2 font-semibold">
+                                <span class="truncate">Uploaded directly to MinIO: {{ old('uploaded_video_path') }}</span>
+                                <button type="button" data-direct-minio-clear class="shrink-0 text-[10px] font-bold text-rose-600 hover:underline">Clear</button>
+                            </div>
+                        @endif
+                    </div>
                 </div>
 
                 <div>

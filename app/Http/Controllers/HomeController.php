@@ -89,6 +89,7 @@ class HomeController extends Controller
             'readyStreams' => $readyStreams,
             'sourceVideos' => $sourceVideos,
             'playableLessons' => $playableLessons,
+            'directUploadEnabled' => $this->streams->supportsDirectUpload(),
         ]);
     }
 

@@ -23,6 +23,18 @@ class LessonStreamService
     private const array VIDEO_EXTENSIONS = ['mp4', 'mov', 'mkv', 'webm'];
 
     /**
+     * Canonical MIME types mapped to supported video file extensions.
+     *
+     * @var array<string, string>
+     */
+    private const array VIDEO_MIME_TYPES = [
+        'mp4' => 'video/mp4',
+        'mov' => 'video/quicktime',
+        'mkv' => 'video/x-matroska',
+        'webm' => 'video/webm',
+    ];
+
+    /**
      * Resolve the configured filesystem disk used for lesson videos and HLS streams.
      */
     public function streamDisk(): string
@@ -46,6 +58,110 @@ class LessonStreamService
     public function isLocalStreamDisk(): bool
     {
         return config("filesystems.disks.{$this->streamDisk()}.driver") === 'local';
+    }
+
+    /**
+     * Determine whether the active stream disk supports direct browser-to-bucket presigned uploads.
+     */
+    public function supportsDirectUpload(): bool
+    {
+        $disk = $this->disk();
+
+        return ! $this->isLocalStreamDisk()
+            && method_exists($disk, 'providesTemporaryUploadUrls')
+            && $disk->providesTemporaryUploadUrls();
+    }
+
+    /**
+     * Determine whether a direct-uploaded video object path is safe and uses a supported extension.
+     */
+    public function normalizeUploadedVideoPath(?string $path): ?string
+    {
+        if ($path === null) {
+            return null;
+        }
+
+        $normalized = ltrim(str_replace('\\', '/', trim($path)), '/');
+        if ($normalized === '' || str_contains($normalized, '..') || ! str_starts_with($normalized, 'videos/')) {
+            return null;
+        }
+
+        $extension = strtolower(pathinfo($normalized, PATHINFO_EXTENSION));
+        if (! in_array($extension, self::VIDEO_EXTENSIONS, true)) {
+            return null;
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Check whether an object exists on the configured stream disk without throwing when offline.
+     */
+    public function uploadedObjectExists(string $path): bool
+    {
+        return $this->objectExists($path);
+    }
+
+    /**
+     * Build a unique MinIO/stream object key inside videos/ for a direct browser upload.
+     */
+    public function buildDirectUploadPath(
+        string $originalFilename,
+        ?string $contextSlug = null,
+        ?string $customSlug = null,
+    ): string {
+        $extension = strtolower(pathinfo($originalFilename, PATHINFO_EXTENSION));
+        if (! in_array($extension, self::VIDEO_EXTENSIONS, true)) {
+            throw new \InvalidArgumentException('Unsupported video format. Allowed: mp4, mov, mkv, webm.');
+        }
+
+        $baseName = pathinfo($originalFilename, PATHINFO_FILENAME);
+        $prefix = Str::slug((string) ($customSlug ?? '')) ?: Str::slug((string) ($contextSlug ?? ''));
+        $slugSeed = Str::slug(($prefix !== '' ? $prefix.'-' : '').$baseName) ?: 'lesson-video';
+        $slugSeed = rtrim(Str::limit($slugSeed, 80, ''), '-');
+        $uniqueSuffix = time().'-'.strtolower(Str::random(6));
+
+        return "videos/{$slugSeed}-{$uniqueSuffix}.{$extension}";
+    }
+
+    /**
+     * Create a presigned PUT upload payload for direct browser-to-MinIO video uploads.
+     *
+     * @return array{
+     *     direct_upload: bool,
+     *     disk: string,
+     *     object_path: string,
+     *     video_slug: string,
+     *     upload_url: string,
+     *     headers: array<string, mixed>,
+     *     content_type: string,
+     * }
+     */
+    public function createDirectUploadPayload(
+        string $originalFilename,
+        ?string $contextSlug = null,
+        ?string $customSlug = null,
+        int $minutes = 30,
+    ): array {
+        $objectPath = $this->buildDirectUploadPath($originalFilename, $contextSlug, $customSlug);
+        $extension = strtolower(pathinfo($objectPath, PATHINFO_EXTENSION));
+        $contentType = self::VIDEO_MIME_TYPES[$extension] ?? 'video/mp4';
+
+        $signed = $this->disk()->temporaryUploadUrl(
+            $objectPath,
+            now()->addMinutes($minutes),
+            ['ContentType' => $contentType],
+        );
+
+        return [
+            'direct_upload' => true,
+            'disk' => $this->streamDisk(),
+            'object_path' => $objectPath,
+            'video_slug' => Str::slug(pathinfo($objectPath, PATHINFO_FILENAME)),
+            'upload_url' => (string) $signed['url'],
+            'headers' => is_array($signed['headers'] ?? null) ? $signed['headers'] : [],
+            'content_type' => $contentType,
+        ];
     }
 
     /**

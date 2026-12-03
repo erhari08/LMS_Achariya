@@ -4,11 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Services\LessonStreamService;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -22,7 +24,7 @@ class LessonStreamController extends Controller
         private readonly LessonStreamService $streams,
     ) {
         $this->middleware('auth');
-        $this->middleware('admin')->only(['upload', 'transcode']);
+        $this->middleware('admin')->only(['upload', 'transcode', 'presignUpload']);
     }
 
     /**
@@ -173,28 +175,75 @@ class LessonStreamController extends Controller
     }
 
     /**
-     * Upload a source video to storage/app/private/videos and optionally transcode it to HLS.
+     * Issue a presigned PUT URL so admins can upload lesson videos directly to the MinIO bucket.
+     */
+    public function presignUpload(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'filename' => ['required', 'string', 'max:255'],
+            'size' => ['nullable', 'integer', 'min:1', 'max:2147483648'],
+            'context_slug' => ['nullable', 'string', 'max:120'],
+            'custom_slug' => ['nullable', 'string', 'max:80'],
+        ]);
+
+        $extension = strtolower(pathinfo($validated['filename'], PATHINFO_EXTENSION));
+        if (! in_array($extension, ['mp4', 'mov', 'mkv', 'webm'], true)) {
+            throw ValidationException::withMessages([
+                'filename' => ['The video must be a file of type: mp4, mov, mkv, webm.'],
+            ]);
+        }
+
+        if (! $this->streams->supportsDirectUpload()) {
+            return response()->json([
+                'direct_upload' => false,
+            ]);
+        }
+
+        return response()->json(
+            $this->streams->createDirectUploadPayload(
+                $validated['filename'],
+                $validated['context_slug'] ?? null,
+                $validated['custom_slug'] ?? null,
+            ),
+        );
+    }
+
+    /**
+     * Upload a source video to storage/app/private/videos or MinIO and optionally transcode it to HLS.
      */
     public function upload(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'video' => ['required', 'file', 'mimes:mp4,mov,mkv,webm', 'max:204800'],
+            'video' => ['required_without:uploaded_video_path', 'nullable', 'file', 'mimes:mp4,mov,mkv,webm', 'max:204800'],
+            'uploaded_video_path' => ['nullable', 'string', 'max:500'],
             'slug' => ['nullable', 'string', 'max:80'],
             'transcode_now' => ['nullable', 'boolean'],
         ]);
 
-        $file = $validated['video'];
-        $baseName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
-        $slug = Str::slug($validated['slug'] ?: $baseName);
-        $filename = $slug.'-'.time().'.'.$file->getClientOriginalExtension();
         $streamDisk = $this->streams->streamDisk();
+        $file = $request->file('video');
 
-        $storedPath = $file->storeAs('videos', $filename, $streamDisk);
+        if ($file !== null) {
+            $baseName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
+            $slug = Str::slug(($validated['slug'] ?? '') ?: $baseName);
+            $filename = $slug.'-'.time().'.'.$file->getClientOriginalExtension();
+            $storedPath = $file->storeAs('videos', $filename, $streamDisk);
 
-        if (! is_string($storedPath) || $storedPath === '') {
-            return redirect()
-                ->route('workspace.videos')
-                ->with('stream_error', "Failed to upload [{$filename}] to [{$streamDisk}] storage. Check your storage connection and PHP temp permissions.");
+            if (! is_string($storedPath) || $storedPath === '') {
+                return redirect()
+                    ->route('workspace.videos')
+                    ->with('stream_error', "Failed to upload [{$filename}] to [{$streamDisk}] storage. Check your storage connection and PHP temp permissions.");
+            }
+        } else {
+            $storedPath = $this->streams->normalizeUploadedVideoPath($validated['uploaded_video_path'] ?? null);
+            if ($storedPath === null || ! $this->streams->uploadedObjectExists($storedPath)) {
+                return redirect()
+                    ->route('workspace.videos')
+                    ->with('stream_error', "Uploaded video was not found in [{$streamDisk}] storage. Please check your MinIO connection and retry.");
+            }
+
+            $filename = basename($storedPath);
+            $slug = Str::slug(($validated['slug'] ?? '') ?: pathinfo($filename, PATHINFO_FILENAME));
         }
 
         if ($request->boolean('transcode_now')) {

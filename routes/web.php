@@ -106,6 +106,7 @@ Route::prefix('admin')
 
         Route::get('/courses', [CourseManagementController::class, 'index'])->name('courses.index');
         Route::post('/courses', [CourseManagementController::class, 'store'])->name('courses.store');
+        Route::post('/videos/presign', [LessonStreamController::class, 'presignUpload'])->name('videos.presign');
         Route::get('/courses/{course}/edit', [CourseManagementController::class, 'edit'])->name('courses.edit');
         Route::put('/courses/{course}', [CourseManagementController::class, 'update'])->name('courses.update');
         Route::patch('/courses/{course}/publish', [CourseManagementController::class, 'togglePublish'])->name('courses.publish');

@@ -54,6 +54,7 @@ class CourseManagementController extends Controller
             'playableLessons' => $playableLessons,
             'categories' => Course::CATEGORIES,
             'stats' => $stats,
+            'directUploadEnabled' => $this->streams->supportsDirectUpload(),
         ]);
     }
 
@@ -82,6 +83,7 @@ class CourseManagementController extends Controller
             'badge' => ['nullable', 'string', 'max:40'],
             'existing_video_slug' => ['nullable', 'string', 'max:100'],
             'video_url' => ['nullable', 'string', 'max:2000'],
+            'uploaded_video_path' => ['nullable', 'string', 'max:500'],
             'video' => ['nullable', 'file', 'mimes:mp4,mov,mkv,webm', 'max:204800'],
             'video_slug_input' => ['nullable', 'string', 'max:80'],
             'transcode_now' => ['nullable', 'boolean'],
@@ -99,6 +101,7 @@ class CourseManagementController extends Controller
             'units.*.lessons.*.duration' => ['nullable', 'string', 'max:40'],
             'units.*.lessons.*.existing_video_slug' => ['nullable', 'string', 'max:100'],
             'units.*.lessons.*.video_url' => ['nullable', 'string', 'max:2000'],
+            'units.*.lessons.*.uploaded_video_path' => ['nullable', 'string', 'max:500'],
             'units.*.lessons.*.video' => ['nullable', 'file', 'mimes:mp4,mov,mkv,webm', 'max:204800'],
             'units.*.lessons.*.transcode_now' => ['nullable', 'boolean'],
             'units.*.lessons.*.is_free_preview' => ['nullable', 'boolean'],
@@ -106,6 +109,7 @@ class CourseManagementController extends Controller
 
         $slugSeed = ($validated['slug'] ?? '') !== '' ? $validated['slug'] : $validated['title'];
         $slug = $this->uniqueCourseSlug($slugSeed);
+        $uploadedCourseVideoPath = $this->normalizeVideoUrl($validated['uploaded_video_path'] ?? null);
 
         [$videoSlug, $videoWarning] = $this->resolveAttachedVideo(
             $request->file('video'),
@@ -113,8 +117,9 @@ class CourseManagementController extends Controller
             $validated['existing_video_slug'] ?? null,
             $request->boolean('transcode_now'),
             $slug,
+            $uploadedCourseVideoPath,
         );
-        $courseVideoUrl = $request->file('video') === null
+        $courseVideoUrl = ($request->file('video') === null && $uploadedCourseVideoPath === null)
             ? $this->normalizeVideoUrl($validated['video_url'] ?? null)
             : null;
 
@@ -281,6 +286,7 @@ class CourseManagementController extends Controller
             'course' => $course,
             'playableLessons' => $this->streams->listPlayableLessons(),
             'categories' => Course::CATEGORIES,
+            'directUploadEnabled' => $this->streams->supportsDirectUpload(),
         ]);
     }
 
@@ -310,6 +316,7 @@ class CourseManagementController extends Controller
             'badge' => ['nullable', 'string', 'max:40'],
             'existing_video_slug' => ['nullable', 'string', 'max:100'],
             'video_url' => ['nullable', 'string', 'max:2000'],
+            'uploaded_video_path' => ['nullable', 'string', 'max:500'],
             'video' => ['nullable', 'file', 'mimes:mp4,mov,mkv,webm', 'max:204800'],
             'video_slug_input' => ['nullable', 'string', 'max:80'],
             'transcode_now' => ['nullable', 'boolean'],
@@ -327,15 +334,18 @@ class CourseManagementController extends Controller
             'redeem_max_uses' => ['nullable', 'integer', 'min:1', 'max:1000000'],
         ]);
 
+        $uploadedCourseVideoPath = $this->normalizeVideoUrl($validated['uploaded_video_path'] ?? null);
+
         [$videoSlug, $videoWarning] = $this->resolveAttachedVideo(
             $request->file('video'),
             $validated['video_slug_input'] ?? null,
             $validated['existing_video_slug'] ?? $course->video_slug,
             $request->boolean('transcode_now'),
             $course->slug,
+            $uploadedCourseVideoPath,
         );
 
-        $videoUrl = $request->file('video') !== null
+        $videoUrl = ($request->file('video') !== null || $uploadedCourseVideoPath !== null)
             ? null
             : ($request->has('video_url')
                 ? $this->normalizeVideoUrl($validated['video_url'] ?? null)
@@ -507,20 +517,23 @@ class CourseManagementController extends Controller
             'duration' => ['required', 'string', 'max:40'],
             'existing_video_slug' => ['nullable', 'string', 'max:100'],
             'video_url' => ['nullable', 'string', 'max:2000'],
+            'uploaded_video_path' => ['nullable', 'string', 'max:500'],
             'video' => ['nullable', 'file', 'mimes:mp4,mov,mkv,webm', 'max:204800'],
             'transcode_now' => ['nullable', 'boolean'],
             'is_free_preview' => ['nullable', 'boolean'],
         ]);
 
         $uploadedFile = $request->file('video');
+        $uploadedVideoPath = $this->normalizeVideoUrl($validated['uploaded_video_path'] ?? null);
         [$videoSlug, $videoWarning] = $this->resolveAttachedVideo(
             $uploadedFile,
             null,
             $validated['existing_video_slug'] ?? null,
             $request->boolean('transcode_now'),
             $course->slug.'-u'.$unit->sort_order,
+            $uploadedVideoPath,
         );
-        $videoUrl = $uploadedFile === null
+        $videoUrl = ($uploadedFile === null && $uploadedVideoPath === null)
             ? $this->normalizeVideoUrl($validated['video_url'] ?? null)
             : null;
 
@@ -673,11 +686,12 @@ class CourseManagementController extends Controller
                 $lessonDuration = trim((string) ($lessonInput['duration'] ?? '')) ?: '12m 00s';
                 $existingSlug = trim((string) ($lessonInput['existing_video_slug'] ?? ''));
                 $lessonVideoUrl = $this->normalizeVideoUrl(is_string($lessonInput['video_url'] ?? null) ? $lessonInput['video_url'] : null);
+                $uploadedVideoPath = $this->normalizeVideoUrl(is_string($lessonInput['uploaded_video_path'] ?? null) ? $lessonInput['uploaded_video_path'] : null);
                 $uploadedFile = $request->file("units.{$unitKey}.lessons.{$lessonKey}.video");
                 $transcodeNow = filter_var($lessonInput['transcode_now'] ?? false, FILTER_VALIDATE_BOOLEAN);
                 $isFreePreview = filter_var($lessonInput['is_free_preview'] ?? false, FILTER_VALIDATE_BOOLEAN);
 
-                if ($lessonTitle === '' && $uploadedFile === null && $existingSlug === '' && $lessonVideoUrl === null) {
+                if ($lessonTitle === '' && $uploadedFile === null && $uploadedVideoPath === null && $existingSlug === '' && $lessonVideoUrl === null) {
                     continue;
                 }
 
@@ -687,6 +701,7 @@ class CourseManagementController extends Controller
                     $existingSlug !== '' ? $existingSlug : null,
                     $transcodeNow,
                     "{$courseSlug}-u{$unitKey}-l{$lessonKey}",
+                    $uploadedVideoPath,
                 );
 
                 if ($warning !== null) {
@@ -698,7 +713,7 @@ class CourseManagementController extends Controller
                     'description' => $lessonDescription !== '' ? $lessonDescription : null,
                     'duration' => $lessonDuration,
                     'video_slug' => $resolvedVideoSlug,
-                    'video_url' => $uploadedFile === null ? $lessonVideoUrl : null,
+                    'video_url' => ($uploadedFile === null && $uploadedVideoPath === null) ? $lessonVideoUrl : null,
                     'is_free_preview' => $isFreePreview,
                 ];
             }
@@ -732,7 +747,7 @@ class CourseManagementController extends Controller
     }
 
     /**
-     * Upload an optional new video or resolve an existing lesson slug.
+     * Upload an optional new video, verify a direct MinIO upload, or resolve an existing lesson slug.
      *
      * @return array{0: ?string, 1: ?string}
      */
@@ -742,43 +757,79 @@ class CourseManagementController extends Controller
         ?string $existingVideoSlug,
         bool $transcodeNow,
         string $courseSlug,
+        ?string $uploadedVideoPath = null,
     ): array {
-        if ($file === null) {
-            $slug = $existingVideoSlug ? trim($existingVideoSlug) : null;
-
-            return [$slug !== '' ? $slug : null, null];
-        }
-
-        $baseName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
-        $slug = Str::slug($customVideoSlug ?: ($courseSlug.'-'.$baseName));
-        $filename = $slug.'-'.time().'.'.$file->getClientOriginalExtension();
         $streamDisk = $this->streams->streamDisk();
-        $storedPath = $file->storeAs('videos', $filename, $streamDisk);
+        $directPath = $this->normalizeVideoUrl($uploadedVideoPath);
 
-        if (! is_string($storedPath) || $storedPath === '') {
-            return [
-                null,
-                "Failed to upload video [{$filename}] to [{$streamDisk}] storage. Check your storage connection and PHP temp permissions.",
-            ];
-        }
+        if ($file !== null) {
+            $baseName = pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME);
+            $slug = Str::slug($customVideoSlug ?: ($courseSlug.'-'.$baseName));
+            $filename = $slug.'-'.time().'.'.$file->getClientOriginalExtension();
+            $storedPath = $file->storeAs('videos', $filename, $streamDisk);
 
-        $resolvedSlug = Str::slug(pathinfo($filename, PATHINFO_FILENAME));
-
-        if ($transcodeNow) {
-            set_time_limit(300);
-            try {
-                $this->streams->encodeToHls($storedPath, $slug, $streamDisk);
-
-                return [$slug, null];
-            } catch (Throwable $exception) {
+            if (! is_string($storedPath) || $storedPath === '') {
                 return [
-                    $resolvedSlug,
-                    "Video [{$filename}] uploaded and linked, but HLS transcoding failed: {$exception->getMessage()}",
+                    null,
+                    "Failed to upload video [{$filename}] to [{$streamDisk}] storage. Check your storage connection and PHP temp permissions.",
                 ];
             }
+
+            $resolvedSlug = Str::slug(pathinfo($filename, PATHINFO_FILENAME));
+
+            return $this->finalizeUploadedVideo($storedPath, $filename, $slug, $resolvedSlug, $transcodeNow, $streamDisk);
         }
 
-        return [$resolvedSlug, null];
+        if ($directPath !== null) {
+            $storedPath = $this->streams->normalizeUploadedVideoPath($directPath);
+            if ($storedPath === null || ! $this->streams->uploadedObjectExists($storedPath)) {
+                return [
+                    null,
+                    "Uploaded video [{$directPath}] was not found in [{$streamDisk}] storage. Check your MinIO connection and try again.",
+                ];
+            }
+
+            $filename = basename($storedPath);
+            $resolvedSlug = Str::slug(pathinfo($filename, PATHINFO_FILENAME));
+            $targetSlug = $customVideoSlug ? Str::slug($customVideoSlug) : $resolvedSlug;
+
+            return $this->finalizeUploadedVideo($storedPath, $filename, $targetSlug, $resolvedSlug, $transcodeNow, $streamDisk);
+        }
+
+        $slug = $existingVideoSlug ? trim($existingVideoSlug) : null;
+
+        return [$slug !== '' ? $slug : null, null];
+    }
+
+    /**
+     * Optionally transcode an uploaded video to HLS and return its resolved slug and any warning.
+     *
+     * @return array{0: string, 1: ?string}
+     */
+    private function finalizeUploadedVideo(
+        string $storedPath,
+        string $filename,
+        string $targetSlug,
+        string $resolvedSlug,
+        bool $transcodeNow,
+        string $streamDisk,
+    ): array {
+        if (! $transcodeNow) {
+            return [$resolvedSlug, null];
+        }
+
+        set_time_limit(300);
+
+        try {
+            $this->streams->encodeToHls($storedPath, $targetSlug, $streamDisk);
+
+            return [$targetSlug, null];
+        } catch (Throwable $exception) {
+            return [
+                $resolvedSlug,
+                "Video [{$filename}] uploaded and linked, but HLS transcoding failed: {$exception->getMessage()}",
+            ];
+        }
     }
 
     /**
@@ -891,4 +942,4 @@ class CourseManagementController extends Controller
             default => 'code',
         };
     }
-}   
+}
