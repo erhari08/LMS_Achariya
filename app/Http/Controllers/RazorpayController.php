@@ -80,7 +80,7 @@ class RazorpayController extends Controller
             'order_id' => $rzpOrder['id'],
             'amount' => $rzpOrder['amount'],
             'currency' => $rzpOrder['currency'] ?? $this->razorpay->currency(),
-            'name' => config('app.name', 'EduPulse') === 'Laravel' ? 'EduPulse' : config('app.name'),
+            'name' => config('app.name', 'Acharya LMS') === 'Laravel' ? 'Acharya LMS' : config('app.name'),
             'description' => Str::limit($titles, 120),
             'prefill' => [
                 'name' => $request->user()->name,

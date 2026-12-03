@@ -18,8 +18,8 @@ document.addEventListener('DOMContentLoaded', () => {
         level: 'all',
         sort: 'popular',
         search: '',
-        cart: readStorage('edupulse_cart', []).filter((id) => courseById.has(id) && !enrolledSet.has(id)),
-        wishlist: readStorage('edupulse_wishlist', []),
+        cart: readStorage('acharya_cart', []).filter((id) => courseById.has(id) && !enrolledSet.has(id)),
+        wishlist: readStorage('acharya_wishlist', []),
         appliedCoupon: null,
         checkoutCourses: [],
         checkoutCoupon: null,
@@ -211,7 +211,7 @@ document.addEventListener('DOMContentLoaded', () => {
             headline: 'Master in-demand skills with ',
             accent: 'interactive 3D lessons & live mentors.',
             subtext:
-                'Combine Udemy-grade career roadmaps with BYJU’S-style visual simulations, instant doubt resolution, and adaptive practice labs built to turn concepts into muscle memory.',
+                'Pair structured career roadmaps with visual simulations, adaptive practice labs, and 2-teacher live doubt resolution designed to turn complex concepts into lasting mastery.',
             stats: [
                 ['4.9/5', '180k+ verified reviews'],
                 ['< 90s', '2-teacher doubt solve'],
@@ -617,7 +617,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const track = document.createElement('div');
             track.className = 'h-2.5 w-full overflow-hidden rounded-full bg-white/10';
             const bar = document.createElement('div');
-            bar.className = 'h-full rounded-full bg-gradient-to-r from-violet-400 to-amber-300 transition-all duration-200';
+            bar.className = 'h-full rounded-full bg-gradient-to-r from-brand-500 to-amber-300 transition-all duration-200';
             bar.style.width = `${pct}%`;
             track.appendChild(bar);
 
@@ -766,7 +766,7 @@ document.addEventListener('DOMContentLoaded', () => {
             } else {
                 state.wishlist = [...state.wishlist, id];
             }
-            saveStorage('edupulse_wishlist', state.wishlist);
+            saveStorage('acharya_wishlist', state.wishlist);
             syncButtonsAndBag();
         });
     });
@@ -778,7 +778,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             state.cart = [...state.cart, id];
         }
-        saveStorage('edupulse_cart', state.cart);
+        saveStorage('acharya_cart', state.cart);
         syncButtonsAndBag();
     }
 
@@ -793,6 +793,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function openPreviewModal(courseId) {
         const course = courseById.get(courseId);
         if (!course || !previewModal) {
+            document.getElementById('course-catalog')?.scrollIntoView({ behavior: 'smooth' });
             return;
         }
         activePreviewCourseId = courseId;
@@ -1228,64 +1229,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // 11. Landing Coupon Redemption, Payment Checkout Modal, Demo Modal & Global Handlers
-    const landingRedeemForm = document.getElementById('landing-redeem-form');
-    const landingCouponInput = document.getElementById('landing-coupon-code');
-    const landingCourseSelect = document.getElementById('landing-coupon-course');
-    const landingCouponFeedback = document.getElementById('landing-coupon-feedback');
-
-    async function verifyLandingCoupon() {
-        if (!landingCouponInput || !landingCouponFeedback) return null;
-        const code = landingCouponInput.value.trim().toUpperCase();
-        if (!code) {
-            landingCouponFeedback.classList.add('hidden');
-            return null;
-        }
-
-        const selectedCourse = landingCourseSelect?.value ? [landingCourseSelect.value] : [];
-        const { data } = await validateCouponRequest(code, selectedCourse);
-
-        if (data.valid && data.target_course_id && landingCourseSelect) {
-            landingCourseSelect.value = data.target_course_id;
-        }
-
-        landingCouponFeedback.classList.remove('hidden');
-        if (data.valid) {
-            landingCouponFeedback.className = 'mt-2.5 rounded-xl border border-emerald-400/40 bg-emerald-500/20 px-3 py-2 text-xs font-semibold text-emerald-100';
-            landingCouponFeedback.textContent = data.message;
-        } else {
-            landingCouponFeedback.className = 'mt-2.5 rounded-xl border border-rose-400/40 bg-rose-500/20 px-3 py-2 text-xs font-semibold text-rose-100';
-            landingCouponFeedback.textContent = data.message || 'Invalid coupon code.';
-        }
-
-        return data;
-    }
-
-    document.querySelectorAll('[data-fill-coupon]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            if (!landingCouponInput) return;
-            landingCouponInput.value = btn.getAttribute('data-fill-coupon') || '';
-            verifyLandingCoupon();
-        });
-    });
-
-    document.getElementById('landing-check-coupon-btn')?.addEventListener('click', verifyLandingCoupon);
-
-    landingRedeemForm?.addEventListener('submit', (e) => {
-        if (!landingConfig.authenticated) {
-            e.preventDefault();
-            const code = landingCouponInput?.value.trim().toUpperCase() || '';
-            const courseId = landingCourseSelect?.value || '';
-            const intentBase = landingConfig.routes?.checkoutIntent || '/checkout/intent';
-            const params = new URLSearchParams();
-            if (courseId) params.set('courses', courseId);
-            if (code) params.set('coupon', code);
-            params.set('mode', 'login');
-            window.location.href = `${intentBase}?${params.toString()}`;
-        }
-    });
-
-    // Landing Page Payment & Checkout Modal
+    // 11. Landing Payment & Checkout Modal, Demo Modal & Global Handlers
     const checkoutModal = document.getElementById('checkout-modal');
     const checkoutCourseInputs = document.getElementById('checkout-modal-course-inputs');
     const checkoutItemsContainer = document.getElementById('checkout-modal-items');
@@ -1519,7 +1463,7 @@ document.addEventListener('DOMContentLoaded', () => {
                             return;
                         }
 
-                        saveStorage('edupulse_cart', []);
+                        saveStorage('acharya_cart', []);
                         window.location.href = verifyData.redirect_url;
                     } catch {
                         showCheckoutPayError('Unable to verify Razorpay payment. Please contact support.');
@@ -1710,7 +1654,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    ['open-demo-modal-hero', 'open-demo-modal-lab', 'open-demo-modal-faq', 'open-demo-modal-cta'].forEach((id) => {
+    ['open-demo-modal-hero', 'open-demo-modal-lab', 'open-demo-modal-faq', 'open-demo-modal-cta', 'open-demo-modal-footer'].forEach((id) => {
         document.getElementById(id)?.addEventListener('click', openDemoModal);
     });
 

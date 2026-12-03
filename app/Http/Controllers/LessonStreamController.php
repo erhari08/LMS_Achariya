@@ -193,7 +193,7 @@ class LessonStreamController extends Controller
 
         if (! is_string($storedPath) || $storedPath === '') {
             return redirect()
-                ->route('home')
+                ->route('workspace.videos')
                 ->with('stream_error', "Failed to upload [{$filename}] to [{$streamDisk}] storage. Check your storage connection and PHP temp permissions.");
         }
 
@@ -203,17 +203,17 @@ class LessonStreamController extends Controller
                 $this->streams->encodeToHls($storedPath, $slug, $streamDisk);
 
                 return redirect()
-                    ->route('home')
+                    ->route('workspace.videos')
                     ->with('status', "Uploaded [{$filename}] and transcoded HLS stream [{$slug}]!");
             } catch (Throwable $exception) {
                 return redirect()
-                    ->route('home')
+                    ->route('workspace.videos')
                     ->with('stream_error', "Uploaded [{$filename}], but HLS transcoding failed: {$exception->getMessage()}");
             }
         }
 
         return redirect()
-            ->route('home')
+            ->route('workspace.videos')
             ->with('status', "Uploaded [{$filename}] to [{$streamDisk}] disk. Ready for direct playback or HLS transcoding.");
     }
 
@@ -230,7 +230,7 @@ class LessonStreamController extends Controller
         $streamDisk = $this->streams->streamDisk();
         $path = ltrim(str_replace('\\', '/', $validated['path']), '/');
         if (! str_starts_with($path, 'videos/') || str_contains($path, '..') || ! Storage::disk($streamDisk)->exists($path)) {
-            return redirect()->route('home')->with('stream_error', 'Selected video file was not found.');
+            return redirect()->route('workspace.videos')->with('stream_error', 'Selected video file was not found.');
         }
 
         $slug = Str::slug($validated['slug']);
@@ -240,11 +240,11 @@ class LessonStreamController extends Controller
             $this->streams->encodeToHls($path, $slug, $streamDisk);
 
             return redirect()
-                ->route('home')
+                ->route('workspace.videos')
                 ->with('status', "HLS stream [{$slug}] is ready to play!");
         } catch (Throwable $exception) {
             return redirect()
-                ->route('home')
+                ->route('workspace.videos')
                 ->with('stream_error', "Transcoding failed: {$exception->getMessage()}");
         }
     }

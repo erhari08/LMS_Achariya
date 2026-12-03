@@ -82,7 +82,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function readNotes() {
         try {
-            const raw = localStorage.getItem(`edupulse_notes_${getCurrentSlug()}`);
+            const raw = localStorage.getItem(`acharya_notes_${getCurrentSlug()}`);
             const parsed = raw ? JSON.parse(raw) : [];
             return Array.isArray(parsed) ? parsed : [];
         } catch {
@@ -92,7 +92,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function saveNotes(notes) {
         try {
-            localStorage.setItem(`edupulse_notes_${getCurrentSlug()}`, JSON.stringify(notes));
+            localStorage.setItem(`acharya_notes_${getCurrentSlug()}`, JSON.stringify(notes));
         } catch {
             // Ignore storage restrictions
         }

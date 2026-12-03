@@ -1,8 +1,9 @@
 {{-- Hero Section --}}
-<section class="relative overflow-hidden bg-gradient-to-br from-brand-950 via-brand-900 to-indigo-950 text-white">
-    {{-- Ambient decorative glow --}}
-    <div class="pointer-events-none absolute -top-24 left-1/4 h-96 w-96 rounded-full bg-violet-500/20 blur-3xl"></div>
-    <div class="pointer-events-none absolute right-0 bottom-0 h-80 w-80 rounded-full bg-accent-500/15 blur-3xl"></div>
+<section class="relative overflow-hidden bg-gradient-to-br from-brand-950 via-brand-900 to-brand-800 text-white">
+    {{-- Ambient decorative glow & subtle grid --}}
+    <div class="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.08),transparent_45%)]"></div>
+    <div class="pointer-events-none absolute -top-24 left-1/4 h-96 w-96 rounded-full bg-amber-400/15 blur-3xl"></div>
+    <div class="pointer-events-none absolute right-0 bottom-0 h-80 w-80 rounded-full bg-brand-500/20 blur-3xl"></div>
 
     <div class="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-12 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-20">
         {{-- Left Column: Persona Switcher + Copy + CTAs --}}
@@ -40,13 +41,13 @@
             </h1>
 
             <p id="hero-subtext" class="mt-5 max-w-xl text-base leading-relaxed text-indigo-100/90 sm:text-lg">
-                Combine Udemy-grade career roadmaps with BYJU’S-style visual simulations, instant doubt resolution, and adaptive practice labs built to turn concepts into muscle memory.
+                Pair structured career roadmaps with visual simulations, adaptive practice labs, and 2-teacher live doubt resolution designed to turn complex concepts into lasting mastery.
             </p>
 
             {{-- Dynamic quick skill tags --}}
             <div id="hero-skill-pills" class="mt-5 flex flex-wrap items-center gap-2">
                 <button type="button" data-quick-filter="web-ai" class="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-indigo-100 transition hover:border-amber-300/60 hover:bg-white/15">
-                    Laravel &amp; Full-Stack
+                    Full-Stack &amp; AI
                 </button>
                 <button type="button" data-quick-filter="web-ai" class="rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-medium text-indigo-100 transition hover:border-amber-300/60 hover:bg-white/15">
                     Generative AI &amp; RAG
@@ -124,7 +125,7 @@
                 </div>
 
                 {{-- Main Studio Card --}}
-                <div class="rounded-3xl border border-white/15 bg-white/10 p-5 shadow-2xl backdrop-blur-md sm:p-6">
+                <div class="rounded-3xl border border-white/15 bg-white/10 p-5 shadow-2xl ring-1 ring-white/10 backdrop-blur-md sm:p-6">
                     <div class="flex items-center justify-between gap-2 border-b border-white/10 pb-4">
                         <div class="flex items-center gap-2.5">
                             <span class="inline-flex h-2.5 w-2.5 rounded-full bg-emerald-400"></span>
@@ -172,7 +173,7 @@
                     <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                         <div class="rounded-2xl border border-white/10 bg-white/5 p-3.5">
                             <div class="flex items-center gap-2">
-                                <span class="flex h-7 w-7 items-center justify-center rounded-full bg-violet-500 text-[11px] font-bold">KN</span>
+                                <span class="flex h-7 w-7 items-center justify-center rounded-full bg-brand-600 text-[11px] font-bold">KN</span>
                                 <div>
                                     <p class="text-xs font-bold text-white">Dr. Kavya (Mentor)</p>
                                     <p class="text-[10px] text-emerald-300">Answered in 42s</p>

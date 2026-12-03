@@ -482,7 +482,7 @@ class LandingCatalog
         return [
             [
                 'question' => 'How is this different from standard video-only course platforms?',
-                'answer' => 'Every track combines Udemy-style structured video curricula with BYJU’S-inspired interactive visual simulations, instant concept-check quizzes, and 2-teacher live doubt resolution so learners practice concepts instead of passively watching.',
+                'answer' => 'Every track combines structured video curricula with interactive 3D visual simulations, instant concept-check quizzes, and 2-teacher live doubt resolution so learners practice concepts instead of passively watching.',
             ],
             [
                 'question' => 'Can both school students (Grades 6–12) and tech professionals use one account?',

@@ -5,11 +5,11 @@
 @section('content')
 <div class="space-y-6">
     {{-- Top LMS Course Header & Progress Bar --}}
-    <section class="rounded-3xl bg-gradient-to-r from-brand-950 via-brand-900 to-indigo-900 p-5 text-white shadow-xl sm:p-6">
+    <section class="rounded-3xl bg-gradient-to-r from-brand-950 via-brand-900 to-brand-800 p-5 text-white shadow-xl sm:p-6">
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-indigo-200">
-                    <a href="{{ route('home') }}" class="hover:text-white">&larr; My Courses</a>
+                    <a href="{{ Auth::user()->isAdmin() ? route('workspace.courses') : route('home') }}" class="hover:text-white">&larr; My Courses</a>
                     <span>/</span>
                     <span>{{ $course->category_label }}</span>
                     @if ($activeUnit)
@@ -156,7 +156,7 @@
                     @endif
 
                     @if ($activeUnit)
-                        <div class="rounded-2xl border border-slate-200 bg-[#F8F7FC] p-4">
+                        <div class="rounded-2xl border border-slate-200 bg-[#FDFBF7] p-4">
                             <p class="text-[11px] font-bold tracking-wider text-brand-700 uppercase">About {{ $activeUnit->title }}</p>
                             <p class="mt-1 text-xs leading-relaxed text-slate-600">
                                 {{ $activeUnit->description ?: $course->subtitle }}

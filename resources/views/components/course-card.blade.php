@@ -13,7 +13,7 @@
 
 <article
     {{ $attributes->merge([
-        'class' => 'course-card group flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs transition duration-200 hover:-translate-y-1 hover:border-violet-300 hover:shadow-xl',
+        'class' => 'course-card group flex flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white shadow-xs transition duration-200 hover:-translate-y-1 hover:border-brand-300 hover:shadow-xl',
     ]) }}
     data-course-id="{{ $course['id'] }}"
     data-category="{{ $course['category'] }}"
@@ -155,7 +155,7 @@
                         Syllabus
                     </button>
                     <a
-                        href="{{ route('home') }}#my-courses"
+                        href="{{ Auth::user()?->isAdmin() ? route('workspace.courses') : route('home') }}"
                         class="rounded-xl bg-emerald-600 px-3 py-2 text-center text-xs font-semibold text-white transition hover:bg-emerald-700"
                     >
                         Go to Course &rarr;

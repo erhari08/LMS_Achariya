@@ -1,4 +1,4 @@
-{{-- BYJU'S 2-Teacher Advantage + Personalized Study Path Calculator --}}
+{{-- 2-Teacher Advantage + Personalized Study Path Calculator --}}
 <section id="learning-path" class="border-y border-slate-200/80 bg-white py-16 sm:py-20">
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {{-- Section Heading + Mode Switch --}}
@@ -24,7 +24,7 @@
 
         {{-- 4 Learning Pillars --}}
         <div class="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            <div class="rounded-2xl border border-slate-200 bg-[#F8F7FC] p-6 transition hover:border-brand-300">
+            <div class="rounded-2xl border border-slate-200 bg-[#FDFBF7] p-6 transition hover:border-brand-300">
                 <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-700 text-white">
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
@@ -36,7 +36,7 @@
                 </p>
             </div>
 
-            <div class="rounded-2xl border border-slate-200 bg-[#F8F7FC] p-6 transition hover:border-brand-300">
+            <div class="rounded-2xl border border-slate-200 bg-[#FDFBF7] p-6 transition hover:border-brand-300">
                 <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-600 text-white">
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -48,7 +48,7 @@
                 </p>
             </div>
 
-            <div class="rounded-2xl border border-slate-200 bg-[#F8F7FC] p-6 transition hover:border-brand-300">
+            <div class="rounded-2xl border border-slate-200 bg-[#FDFBF7] p-6 transition hover:border-brand-300">
                 <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-amber-500 text-slate-950">
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
@@ -60,7 +60,7 @@
                 </p>
             </div>
 
-            <div class="rounded-2xl border border-slate-200 bg-[#F8F7FC] p-6 transition hover:border-brand-300">
+            <div class="rounded-2xl border border-slate-200 bg-[#FDFBF7] p-6 transition hover:border-brand-300">
                 <div class="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-600 text-white">
                     <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 15l-3.5 2 1-4-3-2.5 4-.3L12 6.5l1.5 3.7 4 .3-3 2.5 1 4z" />
@@ -74,7 +74,7 @@
         </div>
 
         {{-- Interactive Personalized Study Path Calculator --}}
-        <div class="mt-12 grid grid-cols-1 items-center gap-8 rounded-3xl bg-gradient-to-br from-brand-900 via-brand-800 to-indigo-900 p-6 text-white shadow-xl sm:p-10 lg:grid-cols-12">
+        <div class="mt-12 grid grid-cols-1 items-center gap-8 rounded-3xl bg-gradient-to-br from-brand-950 via-brand-900 to-brand-800 p-6 text-white shadow-xl sm:p-10 lg:grid-cols-12">
             <div class="lg:col-span-7">
                 <span class="inline-flex rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold tracking-wider text-amber-300 uppercase">
                     Personalized Study Path Planner

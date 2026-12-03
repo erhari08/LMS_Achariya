@@ -880,7 +880,7 @@ class EnrollmentCheckoutService
     private function generateRedeemCode(): string
     {
         do {
-            $code = 'EDU-'.strtoupper(Str::random(4)).'-'.strtoupper(Str::random(4));
+            $code = 'ACH-'.strtoupper(Str::random(4)).'-'.strtoupper(Str::random(4));
         } while (Coupon::query()->where('code', $code)->exists());
 
         return $code;

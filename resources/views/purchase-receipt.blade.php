@@ -1,6 +1,6 @@
 @php
-    $appName = config('app.name', 'Laravel');
-    $brandName = $appName === 'Laravel' ? 'EduPulse' : $appName;
+    $appName = config('app.name', 'Acharya LMS');
+    $brandName = $appName === 'Laravel' ? 'Acharya LMS' : $appName;
     $isRedeemed = $coupon !== null && ! $coupon->hasRemainingRedemptions();
 @endphp
 <!DOCTYPE html>
@@ -9,14 +9,20 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <title>Payment Confirmed &amp; Redeem Code — {{ $brandName }}</title>
+        <link rel="icon" type="image/png" href="{{ asset('images/acharya-logo.png') }}">
+        <link rel="shortcut icon" href="{{ asset('favicon.ico') }}">
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=plus-jakarta-sans:400,500,600,700,800|jetbrains-mono:500,700" rel="stylesheet" />
         @vite(['resources/css/app.css'])
     </head>
-    <body class="min-h-screen bg-[#F8F7FC] font-sans text-slate-900 antialiased">
+    <body class="min-h-screen bg-[#FDFBF7] font-sans text-slate-900 antialiased">
         <div class="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:py-16">
             <div class="overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl">
-                <div class="bg-gradient-to-br from-brand-950 via-brand-900 to-indigo-900 p-6 text-white sm:p-8">
+                <div class="bg-gradient-to-br from-brand-950 via-brand-900 to-brand-800 p-6 text-white sm:p-8">
+                    <div class="mb-3 flex items-center gap-2.5">
+                        <img src="{{ asset('images/acharya-logo.png') }}" alt="{{ $brandName }} logo" class="h-8 w-8 rounded-lg object-cover ring-1 ring-amber-400/60" />
+                        <span class="text-sm font-extrabold tracking-tight text-white">{{ $brandName }}</span>
+                    </div>
                     <span class="inline-flex rounded-full bg-emerald-400/20 px-3 py-1 text-[11px] font-bold tracking-wider text-emerald-300 uppercase">
                         Payment Successful
                     </span>
@@ -111,7 +117,7 @@
 
         @if (session('clear_cart'))
             <script>
-                try { localStorage.removeItem('edupulse_cart'); } catch {}
+                try { localStorage.removeItem('acharya_cart'); } catch {}
             </script>
         @endif
     </body>

@@ -11,6 +11,7 @@ use ProtoneMedia\LaravelFFMpeg\HlsVariant;
 use ProtoneMedia\LaravelFFMpeg\Http\HlsPresentation;
 use ProtoneMedia\LaravelFFMpeg\Support\FFMpeg;
 use ProtoneMedia\LaravelFFMpeg\Support\Hls;
+use Throwable;
 
 class LessonStreamService
 {
@@ -87,7 +88,7 @@ class LessonStreamService
      */
     public function hasStream(string $slug): bool
     {
-        return $this->disk()->exists($this->inventoryPath($slug));
+        return $this->objectExists($this->inventoryPath($slug));
     }
 
     /**
@@ -187,7 +188,7 @@ class LessonStreamService
         $trimmedUrl = is_string($videoUrl) ? trim($videoUrl) : '';
         if ($trimmedUrl !== '') {
             $objectKey = $this->extractStreamObjectKey($trimmedUrl);
-            if ($objectKey !== null && $this->disk()->exists($objectKey)) {
+            if ($objectKey !== null && $this->objectExists($objectKey)) {
                 $isHls = str_ends_with(strtolower($objectKey), '.m3u8');
 
                 return [
@@ -290,29 +291,39 @@ class LessonStreamService
     public function listStreams(): array
     {
         $disk = $this->disk();
-        $directories = $disk->directories('streams/lessons');
+
+        try {
+            $directories = $disk->directories('streams/lessons');
+        } catch (Throwable) {
+            return [];
+        }
+
         $streams = [];
 
         foreach ($directories as $directory) {
             $slug = basename($directory);
             $inventoryPath = $this->inventoryPath($slug);
 
-            if (! $disk->exists($inventoryPath)) {
+            try {
+                if (! $disk->exists($inventoryPath)) {
+                    continue;
+                }
+
+                $inventory = json_decode((string) $disk->get($inventoryPath), true);
+                $variants = array_keys(is_array($inventory) ? ($inventory['variants'] ?? []) : []);
+
+                $streams[] = [
+                    'slug' => $slug,
+                    'title' => Str::title(str_replace('-', ' ', $slug)),
+                    'mode' => 'hls',
+                    'signedUrl' => $this->signedPlaylistUrl($slug),
+                    'watchUrl' => route('lessons.watch', ['slug' => $slug]),
+                    'variants' => $variants,
+                    'updatedAt' => Carbon::createFromTimestamp($disk->lastModified($inventoryPath))->diffForHumans(),
+                ];
+            } catch (Throwable) {
                 continue;
             }
-
-            $inventory = json_decode((string) $disk->get($inventoryPath), true);
-            $variants = array_keys(is_array($inventory) ? ($inventory['variants'] ?? []) : []);
-
-            $streams[] = [
-                'slug' => $slug,
-                'title' => Str::title(str_replace('-', ' ', $slug)),
-                'mode' => 'hls',
-                'signedUrl' => $this->signedPlaylistUrl($slug),
-                'watchUrl' => route('lessons.watch', ['slug' => $slug]),
-                'variants' => $variants,
-                'updatedAt' => Carbon::createFromTimestamp($disk->lastModified($inventoryPath))->diffForHumans(),
-            ];
         }
 
         return $streams;
@@ -338,10 +349,16 @@ class LessonStreamService
             $filename = basename($file);
             $slug = Str::slug(pathinfo($filename, PATHINFO_FILENAME));
 
+            try {
+                $sizeBytes = $disk->size($file);
+            } catch (Throwable) {
+                continue;
+            }
+
             $videos[] = [
                 'filename' => $filename,
                 'path' => $file,
-                'sizeMb' => number_format($disk->size($file) / 1048576, 2),
+                'sizeMb' => number_format($sizeBytes / 1048576, 2),
                 'slug' => $slug,
                 'isTranscoded' => $this->hasStream($slug),
                 'watchUrl' => route('lessons.watch', ['slug' => $slug]),
@@ -350,6 +367,18 @@ class LessonStreamService
         }
 
         return $videos;
+    }
+
+    /**
+     * Safely check whether a path exists on the stream disk without crashing if MinIO is offline.
+     */
+    private function objectExists(string $path): bool
+    {
+        try {
+            return $this->disk()->exists($path);
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     /**
@@ -362,12 +391,16 @@ class LessonStreamService
         $disk = $this->disk();
         $files = [];
 
-        if (! $this->isLocalStreamDisk() || $disk->exists('videos')) {
-            $files = array_merge($files, $disk->files('videos'));
-        }
+        try {
+            if (! $this->isLocalStreamDisk() || $disk->exists('videos')) {
+                $files = array_merge($files, $disk->files('videos'));
+            }
 
-        if (! $this->isLocalStreamDisk()) {
-            $files = array_merge($files, $disk->files(''));
+            if (! $this->isLocalStreamDisk()) {
+                $files = array_merge($files, $disk->files(''));
+            }
+        } catch (Throwable) {
+            return [];
         }
 
         return array_values(array_unique($files));

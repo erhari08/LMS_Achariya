@@ -24,15 +24,23 @@ test('newly registered users default to the student role', function () {
     expect($user->isAdmin())->toBeFalse();
 });
 
-test('students can view lessons on dashboard and watch page without upload controls', function () {
+test('students can view lessons on the lesson videos and watch pages without upload controls', function () {
     $student = User::factory()->student()->create();
 
     $homeResponse = $this->actingAs($student)->get('/home');
     $homeResponse->assertOk();
-    $homeResponse->assertSee('Lesson Video Library');
+    $homeResponse->assertSee('My Courses');
+    $homeResponse->assertDontSee('Lesson Video Library');
     $homeResponse->assertDontSee('Upload Lesson Video');
     $homeResponse->assertDontSee('Transcode HLS');
     $homeResponse->assertDontSee('User Management');
+
+    $videosResponse = $this->actingAs($student)->get(route('workspace.videos'));
+    $videosResponse->assertOk();
+    $videosResponse->assertSee('Lesson Video Library');
+    $videosResponse->assertDontSee('Upload Lesson Video');
+    $videosResponse->assertDontSee('Transcode HLS');
+    $videosResponse->assertDontSee('User Management');
 
     $watchResponse = $this->actingAs($student)->get('/lessons/intro-physics-3d/watch');
     $watchResponse->assertOk();
@@ -69,14 +77,20 @@ test('students cannot upload videos, transcode videos, or access user management
     $this->actingAs($student)->delete("/admin/users/{$otherUser->id}")->assertForbidden();
 });
 
-test('admins see upload controls and can upload videos', function () {
+test('admins see upload controls on the videos page and can upload videos', function () {
     Storage::fake('local');
     $admin = User::factory()->admin()->create();
 
     $homeResponse = $this->actingAs($admin)->get('/home');
     $homeResponse->assertOk();
-    $homeResponse->assertSee('Upload Lesson Video');
+    $homeResponse->assertSee('Dashboard Overview');
     $homeResponse->assertSee('User Management');
+    $homeResponse->assertDontSee('Upload Lesson Video');
+
+    $videosResponse = $this->actingAs($admin)->get(route('workspace.videos'));
+    $videosResponse->assertOk();
+    $videosResponse->assertSee('Upload Lesson Video');
+    $videosResponse->assertSee('Source Videos &amp; HLS Streams', false);
 
     $uploadResponse = $this->actingAs($admin)->post('/lessons/upload', [
         'video' => UploadedFile::fake()->create('physics-demo.mp4', 128, 'video/mp4'),
@@ -84,7 +98,7 @@ test('admins see upload controls and can upload videos', function () {
         'transcode_now' => '0',
     ]);
 
-    $uploadResponse->assertRedirect('/home');
+    $uploadResponse->assertRedirect(route('workspace.videos'));
     $uploadResponse->assertSessionHas('status');
 
     $files = Storage::disk('local')->files('videos');

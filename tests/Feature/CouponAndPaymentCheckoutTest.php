@@ -307,16 +307,47 @@ test('student login shows only essential student menu items without unnecessary 
     $studentResponse->assertSee('My Courses');
     $studentResponse->assertSee('Redeem Coupon');
     $studentResponse->assertSee('Lesson Videos');
+    $studentResponse->assertSee('My Orders');
     $studentResponse->assertSee('Browse Courses');
+    $studentResponse->assertDontSee('redeem-coupon-card');
+    $studentResponse->assertDontSee('Have a course redeem code?');
+    $studentResponse->assertDontSee('Lesson Video Library');
     $studentResponse->assertDontSee('Dashboard Overview');
     $studentResponse->assertDontSee('Daily Quiz & Mentors');
     $studentResponse->assertDontSee('Weekly Goal');
     $studentResponse->assertDontSee('User Management');
     $studentResponse->assertDontSee('Coupons & Orders');
 
+    $redeemResponse = $this->actingAs($student)->get(route('workspace.redeem'));
+    $redeemResponse->assertOk();
+    $redeemResponse->assertSee('redeem-coupon-card');
+    $redeemResponse->assertSee('Have a course redeem code?');
+
     $adminResponse = $this->actingAs($admin)->get(route('home'));
     $adminResponse->assertOk();
     $adminResponse->assertSee('Dashboard Overview');
+    $adminResponse->assertSee('My Enrolled Courses');
+    $adminResponse->assertSee('Video Uploads &amp; FFmpeg', false);
     $adminResponse->assertSee('User Management');
     $adminResponse->assertSee('Coupons & Orders');
+    $adminResponse->assertDontSee('redeem-coupon-card');
+    $adminResponse->assertDontSee('Have a course redeem code?');
+    $adminResponse->assertDontSee('Upload Lesson Video');
+});
+
+test('landing page does not show the student redeem code section', function () {
+    $student = User::factory()->student()->create();
+
+    $this->get('/')
+        ->assertOk()
+        ->assertDontSee('Have a course redeem code?')
+        ->assertDontSee('landing-redeem-form')
+        ->assertDontSee('href="#redeem-coupon"', false);
+
+    $this->actingAs($student)
+        ->get('/')
+        ->assertOk()
+        ->assertDontSee('Have a course redeem code?')
+        ->assertDontSee('landing-redeem-form')
+        ->assertDontSee('href="#redeem-coupon"', false);
 });

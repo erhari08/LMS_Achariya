@@ -5,7 +5,7 @@
 @section('content')
 <div class="space-y-8">
     {{-- Header & KPIs --}}
-    <section class="rounded-3xl bg-gradient-to-br from-brand-950 via-brand-900 to-indigo-900 p-6 text-white shadow-xl sm:p-8">
+    <section class="rounded-3xl bg-gradient-to-br from-brand-950 via-brand-900 to-brand-800 p-6 text-white shadow-xl sm:p-8">
         <div class="grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
             <div class="lg:col-span-6">
                 <span class="inline-flex rounded-full bg-amber-400/20 px-3 py-1 text-[11px] font-bold tracking-wider text-amber-300 uppercase">

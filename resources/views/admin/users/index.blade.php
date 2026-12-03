@@ -5,7 +5,7 @@
 @section('content')
 <div class="space-y-8">
     {{-- Header & Summary KPIs --}}
-    <section class="rounded-3xl bg-gradient-to-br from-brand-950 via-brand-900 to-indigo-900 p-6 text-white shadow-xl sm:p-8">
+    <section class="rounded-3xl bg-gradient-to-br from-brand-950 via-brand-900 to-brand-800 p-6 text-white shadow-xl sm:p-8">
         <div class="grid grid-cols-1 items-center gap-6 lg:grid-cols-12">
             <div class="lg:col-span-7">
                 <span class="inline-flex rounded-full bg-amber-400/20 px-3 py-1 text-[11px] font-bold tracking-wider text-amber-300 uppercase">
@@ -18,7 +18,7 @@
                     Manage student learners and administrators. Only <strong>Admin</strong> accounts can upload or transcode videos and manage users; <strong>Students</strong> have view-only access to lesson streams.
                 </p>
                 <div class="mt-5 flex flex-wrap gap-3">
-                    <a href="{{ route('home') }}#video-library" class="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-amber-300">
+                    <a href="{{ route('workspace.videos') }}" class="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950 transition hover:bg-amber-300">
                         Go to Video Uploader &rarr;
                     </a>
                     <a href="{{ route('home') }}" class="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/10 px-4 py-2 text-xs font-bold text-white transition hover:bg-white/20">

@@ -9,8 +9,8 @@
             </span>
             <h1 class="mt-1 text-2xl font-extrabold text-slate-900">{{ ucwords(str_replace('-', ' ', $slug)) }}</h1>
         </div>
-        <a href="{{ route('home') }}" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:border-brand-300 hover:text-brand-700">
-            &larr; Back to Dashboard
+        <a href="{{ route('workspace.videos') }}" class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 transition hover:border-brand-300 hover:text-brand-700">
+            &larr; Back to Lesson Videos
         </a>
     </div>
 

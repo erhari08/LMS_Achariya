@@ -1,6 +1,6 @@
 @extends('layouts.lms')
 
-@section('title', 'Checkout & Payment Options — EduPulse')
+@section('title', 'Checkout & Payment Options — Acharya LMS')
 
 @section('content')
 @php
@@ -11,7 +11,7 @@
 
 <div class="space-y-8">
     {{-- Header --}}
-    <section class="rounded-3xl bg-gradient-to-br from-brand-950 via-brand-900 to-indigo-900 p-6 text-white shadow-xl sm:p-8">
+    <section class="rounded-3xl bg-gradient-to-br from-brand-950 via-brand-900 to-brand-800 p-6 text-white shadow-xl sm:p-8">
         <div class="flex flex-wrap items-center justify-between gap-4">
             <div>
                 <span class="inline-flex rounded-full bg-amber-400/20 px-3 py-1 text-[11px] font-bold tracking-wider text-amber-300 uppercase">
@@ -57,7 +57,7 @@
         <div class="rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-2xs">
             <h2 class="text-lg font-extrabold text-slate-900">You are already enrolled in all catalog courses!</h2>
             <p class="mt-1 text-xs text-slate-500">Head back to your dashboard to watch lessons and track your progress.</p>
-            <a href="{{ route('home') }}#my-courses" class="mt-4 inline-flex rounded-xl bg-brand-700 px-5 py-2.5 text-xs font-bold text-white hover:bg-brand-800">
+            <a href="{{ Auth::user()->isAdmin() ? route('workspace.courses') : route('home') }}" class="mt-4 inline-flex rounded-xl bg-brand-700 px-5 py-2.5 text-xs font-bold text-white hover:bg-brand-800">
                 Go to My Enrolled Courses &rarr;
             </a>
         </div>

@@ -10,16 +10,19 @@
         'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
         'Courier New', monospace;
-    --color-brand-950: #1e0a45;
-    --color-brand-900: #2e1065;
-    --color-brand-800: #43188e;
-    --color-brand-700: #5b21b6;
-    --color-brand-600: #6d28d9;
-    --color-brand-500: #7c3aed;
-    --color-brand-100: #ede9fe;
-    --color-brand-50: #f5f3ff;
-    --color-accent-500: #ff5a36;
-    --color-accent-600: #e64522;
+    --color-brand-950: #151b3b;
+    --color-brand-900: #281542;
+    --color-brand-800: #78134d;
+    --color-brand-700: #a61763;
+    --color-brand-600: #c21d75;
+    --color-brand-500: #d92b86;
+    --color-brand-400: #e85ca3;
+    --color-brand-300: #f3a8ce;
+    --color-brand-200: #fad0e5;
+    --color-brand-100: #fce7f3;
+    --color-brand-50: #fdf2f8;
+    --color-accent-500: #f59e0b;
+    --color-accent-600: #d97706;
 }
 
 @layer base {

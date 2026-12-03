@@ -102,7 +102,7 @@ class LandingPurchaseController extends Controller
         $code = strtoupper(trim((string) $request->query('code', '')));
         $mode = $request->query('mode') === 'register' ? 'register' : 'login';
 
-        $targetUrl = route('home', array_filter(['redeem' => $code !== '' ? $code : null])).'#redeem-coupon-card';
+        $targetUrl = route('workspace.redeem', array_filter(['redeem' => $code !== '' ? $code : null]));
 
         if ($request->user() !== null) {
             return redirect()->to($targetUrl);

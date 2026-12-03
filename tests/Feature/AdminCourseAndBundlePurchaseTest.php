@@ -142,7 +142,7 @@ test('guest pays for a course bundle on landing page, gets a redeem code, and st
     $order = Order::query()->where('buyer_email', 'riya@example.com')->first();
     expect($order)->not->toBeNull();
     expect($order->total_amount)->toBe(40.0);
-    expect($order->redeem_code)->toStartWith('EDU-');
+    expect($order->redeem_code)->toStartWith('ACH-');
 
     $purchaseResponse->assertRedirect();
     $receiptUrl = $purchaseResponse->headers->get('Location');
@@ -154,11 +154,11 @@ test('guest pays for a course bundle on landing page, gets a redeem code, and st
         ->assertSee('Laravel 13 Mastery')
         ->assertSee('AI Agents Pro');
 
-    // Authenticated buyer goes straight to dashboard redeem form with code pre-filled
+    // Authenticated buyer goes straight to the dedicated redeem page with code pre-filled
     $this->get(route('redeem.intent', [
         'code' => $order->redeem_code,
         'mode' => 'login',
-    ]))->assertRedirect(route('home', ['redeem' => $order->redeem_code]).'#redeem-coupon-card');
+    ]))->assertRedirect(route('workspace.redeem', ['redeem' => $order->redeem_code]));
 
     // Switch to another student login to redeem the purchased voucher
     auth()->logout();
@@ -236,6 +236,7 @@ test('razorpay order creation and signature verification generate a course redee
             'order_id' => 'order_RzpTest999',
             'amount' => 2500,
             'currency' => 'INR',
+            'name' => 'Acharya LMS',
         ]);
 
     // Invalid signature must be rejected
@@ -262,7 +263,7 @@ test('razorpay order creation and signature verification generate a course redee
         ->assertJson(['verified' => true]);
 
     $redeemCode = $verifyResponse->json('redeem_code');
-    expect($redeemCode)->toStartWith('EDU-');
+    expect($redeemCode)->toStartWith('ACH-');
 
     $order = Order::query()->where('redeem_code', $redeemCode)->first();
     expect($order)->not->toBeNull();
@@ -450,4 +451,42 @@ test('admin can create a multi-unit course with video descriptions and students 
         ->assertRedirect(route('admin.courses.edit', $course));
 
     expect($course->fresh()->units()->count())->toBe(3);
+});
+
+test('landing page, login page, register page, and student workspace display Acharya LMS branding without Laravel text', function () {
+    $student = User::factory()->student()->create();
+
+    $this->get('/')
+        ->assertOk()
+        ->assertSee('Acharya LMS')
+        ->assertSee('World Class Education')
+        ->assertSee('images/acharya-logo.png')
+        ->assertSee('Interactive Concept Studio')
+        ->assertSee('Personalized Study Path Planner')
+        ->assertDontSee('EduPulse');
+
+    $this->get(route('login'))
+        ->assertOk()
+        ->assertSee('Acharya LMS')
+        ->assertSee('images/acharya-logo.png')
+        ->assertSee('Sign in to your account')
+        ->assertSee(route('register'), false)
+        ->assertDontSee('Laravel')
+        ->assertDontSee('EduPulse');
+
+    $this->get(route('register'))
+        ->assertOk()
+        ->assertSee('Acharya LMS')
+        ->assertSee('images/acharya-logo.png')
+        ->assertSee('Create your student account')
+        ->assertSee(route('login'), false)
+        ->assertDontSee('Laravel')
+        ->assertDontSee('EduPulse');
+
+    $this->actingAs($student)
+        ->get(route('home'))
+        ->assertOk()
+        ->assertSee('Acharya LMS')
+        ->assertSee('images/acharya-logo.png')
+        ->assertDontSee('EduPulse');
 });

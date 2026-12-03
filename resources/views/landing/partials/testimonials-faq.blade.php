@@ -1,5 +1,5 @@
 {{-- Learner Stories, FAQ Accordion, CTA Banner & Footer --}}
-<section class="bg-[#F8F7FC] py-16 sm:py-20">
+<section class="bg-[#FDFBF7] py-16 sm:py-20">
     <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div class="flex flex-col justify-between gap-4 md:flex-row md:items-end">
             <div>
@@ -47,7 +47,7 @@
         </div>
 
         {{-- FAQ Accordion --}}
-        <div class="mt-16 grid grid-cols-1 gap-10 lg:grid-cols-12">
+        <div id="faq-section" class="mt-16 grid grid-cols-1 gap-10 lg:grid-cols-12">
             <div class="lg:col-span-5">
                 <span class="inline-flex items-center rounded-full bg-slate-200 px-3 py-1 text-xs font-bold tracking-wide text-slate-700 uppercase">
                     Frequently Asked Questions
@@ -89,7 +89,7 @@
         </div>
 
         {{-- Final Conversion Banner --}}
-        <div class="mt-16 flex flex-col items-start justify-between gap-6 rounded-3xl bg-gradient-to-r from-brand-950 via-brand-800 to-violet-700 p-8 text-white shadow-xl sm:p-10 lg:flex-row lg:items-center">
+        <div class="mt-16 flex flex-col items-start justify-between gap-6 rounded-3xl bg-gradient-to-r from-brand-950 via-brand-900 to-brand-800 p-8 text-white shadow-xl sm:p-10 lg:flex-row lg:items-center">
             <div class="max-w-2xl">
                 <h2 class="text-2xl font-extrabold sm:text-3xl">
                     Ready to turn curiosity into real mastery?
@@ -99,11 +99,17 @@
                 </p>
             </div>
             <div class="flex flex-wrap items-center gap-3">
-                @if (Route::has('register'))
-                    <a href="{{ route('register') }}" class="rounded-xl bg-amber-400 px-6 py-3.5 text-sm font-extrabold text-slate-950 transition hover:bg-amber-300">
-                        Create Free Account
+                @auth
+                    <a href="{{ route('home') }}" class="rounded-xl bg-amber-400 px-6 py-3.5 text-sm font-extrabold text-slate-950 transition hover:bg-amber-300">
+                        Open My Learning Portal
                     </a>
-                @endif
+                @else
+                    @if (Route::has('register'))
+                        <a href="{{ route('register') }}" class="rounded-xl bg-amber-400 px-6 py-3.5 text-sm font-extrabold text-slate-950 transition hover:bg-amber-300">
+                            Create Free Account
+                        </a>
+                    @endif
+                @endauth
                 <button type="button" id="open-demo-modal-cta" class="rounded-xl border border-white/30 bg-white/10 px-5 py-3.5 text-sm font-bold text-white transition hover:bg-white/20">
                     Book Free 1:1 Demo
                 </button>
@@ -112,21 +118,80 @@
     </div>
 </section>
 
-{{-- Footer --}}
-<footer class="border-t border-slate-200 bg-white py-10">
-    <div class="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-xs text-slate-500 sm:flex-row sm:px-6 lg:px-8">
-        <div class="flex items-center gap-2">
-            <span class="font-extrabold text-slate-900">{{ $brandName }}</span>
-            <span>&bull;</span>
-            <span>Interactive Visual &amp; Career LMS Platform</span>
+{{-- Multi-Column Footer --}}
+<footer class="border-t border-slate-200 bg-white pt-12 pb-8">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div class="grid grid-cols-1 gap-8 pb-10 sm:grid-cols-2 lg:grid-cols-12">
+            <div class="lg:col-span-5">
+                <a href="{{ url('/') }}" class="inline-flex items-center gap-2.5">
+                    <img
+                        src="{{ asset('images/acharya-logo.png') }}"
+                        alt="{{ $brandName }} logo"
+                        class="h-10 w-10 rounded-xl object-cover shadow-sm ring-1 ring-amber-400/60"
+                    />
+                    <div class="leading-tight">
+                        <span class="block text-base font-extrabold tracking-tight text-slate-900">{{ $brandName }}</span>
+                        <span class="block text-[10px] font-semibold tracking-wider text-brand-700 uppercase">World Class Education</span>
+                    </div>
+                </a>
+                <p class="mt-3 max-w-sm text-xs leading-relaxed text-slate-600">
+                    Interactive visual learning platform combining structured career roadmaps, 3D STEM labs, adaptive quizzes, and live 2-teacher mentorship.
+                </p>
+            </div>
+
+            <div class="lg:col-span-2">
+                <h3 class="text-xs font-extrabold tracking-wider text-slate-900 uppercase">Explore</h3>
+                <ul class="mt-3 space-y-2 text-xs font-medium text-slate-600">
+                    <li><a href="#course-catalog" class="transition hover:text-brand-700">Published Courses</a></li>
+                    <li><a href="#interactive-lab" class="transition hover:text-brand-700">Interactive Lab</a></li>
+                    <li><a href="#learning-path" class="transition hover:text-brand-700">Study Path Planner</a></li>
+                    <li><a href="#faq-section" class="transition hover:text-brand-700">Common Questions</a></li>
+                </ul>
+            </div>
+
+            <div class="lg:col-span-2">
+                <h3 class="text-xs font-extrabold tracking-wider text-slate-900 uppercase">Portal</h3>
+                <ul class="mt-3 space-y-2 text-xs font-medium text-slate-600">
+                    @auth
+                        <li><a href="{{ route('home') }}" class="transition hover:text-brand-700">My Learning</a></li>
+                        <li><a href="{{ route('workspace.videos') }}" class="transition hover:text-brand-700">Lesson Videos</a></li>
+                        <li><a href="{{ route('workspace.orders') }}" class="transition hover:text-brand-700">Order Receipts</a></li>
+                    @else
+                        @if (Route::has('login'))
+                            <li><a href="{{ route('login') }}" class="transition hover:text-brand-700">Student Sign In</a></li>
+                        @endif
+                        @if (Route::has('register'))
+                            <li><a href="{{ route('register') }}" class="transition hover:text-brand-700">Create Free Account</a></li>
+                        @endif
+                    @endauth
+                </ul>
+            </div>
+
+            <div class="lg:col-span-3">
+                <h3 class="text-xs font-extrabold tracking-wider text-slate-900 uppercase">Guided Onboarding</h3>
+                <p class="mt-3 text-xs leading-relaxed text-slate-600">
+                    Not sure which track fits your goals? Schedule a complimentary 20-minute walkthrough with an academic advisor.
+                </p>
+                <button
+                    type="button"
+                    id="open-demo-modal-footer"
+                    class="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-brand-200 bg-brand-50 px-4 py-2 text-xs font-bold text-brand-800 transition hover:bg-brand-700 hover:text-white"
+                >
+                    <span>Book Free 1:1 Demo</span>
+                    <span>&rarr;</span>
+                </button>
+            </div>
         </div>
-        <div class="flex flex-wrap items-center gap-5 font-medium">
-            <a href="#interactive-lab" class="hover:text-brand-700">Interactive Lab</a>
-            <a href="#course-catalog" class="hover:text-brand-700">Courses</a>
-            <a href="#learning-path" class="hover:text-brand-700">Study Planner</a>
-            @if (Route::has('login'))
-                <a href="{{ route('login') }}" class="hover:text-brand-700">Student Login</a>
-            @endif
+
+        <div class="flex flex-col items-center justify-between gap-3 border-t border-slate-200/80 pt-6 text-xs text-slate-500 sm:flex-row">
+            <p>&copy; {{ date('Y') }} {{ $brandName }}. World Class Education.</p>
+            <div class="flex items-center gap-4">
+                <span>HD Video Streaming</span>
+                <span>&bull;</span>
+                <span>2-Teacher Support</span>
+                <span>&bull;</span>
+                <span>Verified Certificates</span>
+            </div>
         </div>
     </div>
 </footer>

@@ -1,12 +1,14 @@
 @php
-    $appName = config('app.name', 'Laravel');
-    $brandName = $appName === 'Laravel' ? 'EduPulse' : $appName;
+    $appName = config('app.name', 'Acharya LMS');
+    $brandName = $appName === 'Laravel' ? 'Acharya LMS' : $appName;
     $user = Auth::user();
     $initials = collect(explode(' ', trim((string) $user->name)))
         ->filter()
         ->map(fn (string $part): string => mb_strtoupper(mb_substr($part, 0, 1)))
         ->take(2)
         ->implode('');
+    $showLiveSearch = request()->routeIs('workspace.courses', 'workspace.videos')
+        || (request()->routeIs('home') && ! $user->isAdmin());
 @endphp
 <!DOCTYPE html>
 <html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
@@ -15,6 +17,8 @@
         <meta name="viewport" content="width=device-width, initial-scale=1">
         <meta name="csrf-token" content="{{ csrf_token() }}">
         <title>@yield('title', $brandName . ' — Learner LMS Workspace')</title>
+        <link rel="icon" type="image/png" href="{{ asset('images/acharya-logo.png') }}">
+        <link rel="shortcut icon" href="{{ asset('favicon.ico') }}">
 
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=plus-jakarta-sans:400,500,600,700,800|jetbrains-mono:500,700" rel="stylesheet" />
@@ -22,7 +26,7 @@
         <script src="https://cdn.jsdelivr.net/npm/hls.js@1" defer></script>
         @vite(['resources/css/app.css', 'resources/js/dashboard.js'])
     </head>
-    <body class="bg-[#F8F7FC] font-sans text-slate-900 antialiased selection:bg-brand-200 selection:text-brand-950">
+    <body class="bg-[#FDFBF7] font-sans text-slate-900 antialiased selection:bg-brand-200 selection:text-brand-950">
         <div class="flex min-h-screen">
             {{-- Mobile Sidebar Backdrop --}}
             <div id="lms-sidebar-backdrop" class="fixed inset-0 z-40 hidden bg-slate-950/60 backdrop-blur-xs lg:hidden"></div>
@@ -35,12 +39,11 @@
                 <div class="p-5">
                     <div class="flex items-center justify-between gap-2">
                         <a href="{{ url('/') }}" class="flex items-center gap-2.5">
-                            <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-accent-500 text-white shadow-md shadow-brand-500/30">
-                                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 3L2 8.5l10 5.5 10-5.5L12 3z" />
-                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 11.5v5c0 2 2.7 3.5 6 3.5s6-1.5 6-3.5v-5" />
-                                </svg>
-                            </div>
+                            <img
+                                src="{{ asset('images/acharya-logo.png') }}"
+                                alt="{{ $brandName }} logo"
+                                class="h-10 w-10 rounded-xl object-cover shadow-md shadow-amber-500/20 ring-1 ring-amber-400/60"
+                            />
                             <div class="leading-tight">
                                 <span class="block text-base font-extrabold tracking-tight text-white">{{ $brandName }}</span>
                                 <span class="block text-[10px] font-semibold tracking-wider text-amber-300 uppercase">{{ $user->isAdmin() ? 'Admin Studio' : 'Student Portal' }}</span>
@@ -54,11 +57,11 @@
                         </button>
                     </div>
 
-                    {{-- Navigation --}}
+                    {{-- Navigation (Each menu links to its own separate page) --}}
                     <nav class="mt-7 flex flex-col gap-1.5" aria-label="LMS navigation">
                         @if ($user->isAdmin())
                             <a
-                                href="{{ route('home') }}#overview"
+                                href="{{ route('home') }}"
                                 class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {{ request()->routeIs('home') ? 'bg-white/15 text-white shadow-xs' : 'text-indigo-200 hover:bg-white/10 hover:text-white' }}"
                             >
                                 <svg class="h-4.5 w-4.5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -68,8 +71,8 @@
                             </a>
 
                             <a
-                                href="{{ route('home') }}#my-courses"
-                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-indigo-200 transition hover:bg-white/10 hover:text-white"
+                                href="{{ route('workspace.courses') }}"
+                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {{ request()->routeIs('workspace.courses', 'courses.learn') ? 'bg-white/15 text-white shadow-xs' : 'text-indigo-200 hover:bg-white/10 hover:text-white' }}"
                             >
                                 <svg class="h-4.5 w-4.5 text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
@@ -78,8 +81,8 @@
                             </a>
 
                             <a
-                                href="{{ route('home') }}#video-library"
-                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-indigo-200 transition hover:bg-white/10 hover:text-white"
+                                href="{{ route('workspace.videos') }}"
+                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {{ request()->routeIs('workspace.videos', 'lessons.watch') ? 'bg-white/15 text-white shadow-xs' : 'text-indigo-200 hover:bg-white/10 hover:text-white' }}"
                             >
                                 <svg class="h-4.5 w-4.5 text-violet-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
@@ -118,8 +121,8 @@
                             </a>
                         @else
                             <a
-                                href="{{ route('home') }}#my-courses"
-                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {{ request()->routeIs('home') ? 'bg-white/15 text-white shadow-xs' : 'text-indigo-200 hover:bg-white/10 hover:text-white' }}"
+                                href="{{ route('home') }}"
+                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {{ request()->routeIs('home', 'workspace.courses', 'courses.learn') ? 'bg-white/15 text-white shadow-xs' : 'text-indigo-200 hover:bg-white/10 hover:text-white' }}"
                             >
                                 <svg class="h-4.5 w-4.5 text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
@@ -128,8 +131,8 @@
                             </a>
 
                             <a
-                                href="{{ route('home') }}#redeem-coupon-card"
-                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-indigo-200 transition hover:bg-white/10 hover:text-white"
+                                href="{{ route('workspace.redeem') }}"
+                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {{ request()->routeIs('workspace.redeem') ? 'bg-white/15 text-white shadow-xs' : 'text-indigo-200 hover:bg-white/10 hover:text-white' }}"
                             >
                                 <svg class="h-4.5 w-4.5 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z" />
@@ -138,14 +141,24 @@
                             </a>
 
                             <a
-                                href="{{ route('home') }}#video-library"
-                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-indigo-200 transition hover:bg-white/10 hover:text-white"
+                                href="{{ route('workspace.videos') }}"
+                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {{ request()->routeIs('workspace.videos', 'lessons.watch') ? 'bg-white/15 text-white shadow-xs' : 'text-indigo-200 hover:bg-white/10 hover:text-white' }}"
                             >
                                 <svg class="h-4.5 w-4.5 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
                                     <rect x="3" y="5" width="18" height="14" rx="2" />
                                 </svg>
                                 <span>Lesson Videos</span>
+                            </a>
+
+                            <a
+                                href="{{ route('workspace.orders') }}"
+                                class="lms-nav-link flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition {{ request()->routeIs('workspace.orders') ? 'bg-white/15 text-white shadow-xs' : 'text-indigo-200 hover:bg-white/10 hover:text-white' }}"
+                            >
+                                <svg class="h-4.5 w-4.5 text-violet-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                                </svg>
+                                <span>My Orders</span>
                             </a>
                         @endif
                     </nav>
@@ -174,19 +187,27 @@
                                 </svg>
                             </button>
 
-                            <div class="relative hidden w-72 sm:block md:w-96">
-                                <label for="dashboard-search" class="sr-only">Filter enrolled courses and lessons</label>
-                                <svg class="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                    <circle cx="11" cy="11" r="7" />
-                                    <path stroke-linecap="round" d="M20 20l-3.5-3.5" />
-                                </svg>
-                                <input
-                                    id="dashboard-search"
-                                    type="search"
-                                    placeholder="Filter your courses or lessons..."
-                                    class="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pr-4 pl-10 text-xs font-medium text-slate-900 placeholder-slate-400 transition focus:border-brand-500 focus:bg-white focus:outline-none"
-                                />
-                            </div>
+                            @if ($showLiveSearch)
+                                <div class="relative hidden w-72 sm:block md:w-96">
+                                    <label for="dashboard-search" class="sr-only">Filter enrolled courses and lessons</label>
+                                    <svg class="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <circle cx="11" cy="11" r="7" />
+                                        <path stroke-linecap="round" d="M20 20l-3.5-3.5" />
+                                    </svg>
+                                    <input
+                                        id="dashboard-search"
+                                        type="search"
+                                        placeholder="{{ request()->routeIs('workspace.videos') ? 'Filter lesson videos...' : 'Filter your courses...' }}"
+                                        class="w-full rounded-full border border-slate-200 bg-slate-50 py-2 pr-4 pl-10 text-xs font-medium text-slate-900 placeholder-slate-400 transition focus:border-brand-500 focus:bg-white focus:outline-none"
+                                    />
+                                </div>
+                            @else
+                                <div class="hidden items-center gap-2 sm:flex">
+                                    <span class="rounded-full bg-brand-50 px-3 py-1 text-[11px] font-bold tracking-wide text-brand-800 uppercase">
+                                        {{ $user->isAdmin() ? 'Admin Studio' : 'Learner Portal' }}
+                                    </span>
+                                </div>
+                            @endif
                         </div>
 
                         <div class="flex items-center gap-2.5 sm:gap-3">
@@ -220,7 +241,13 @@
                                         <p class="font-bold text-slate-900">{{ $user->name }}</p>
                                         <p class="truncate text-slate-500">{{ $user->email }}</p>
                                     </div>
+                                    <a href="{{ route('workspace.orders') }}" class="mt-1 block rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-brand-50 hover:text-brand-700">
+                                        My Orders &amp; Receipts
+                                    </a>
                                     @can('manage-users')
+                                        <a href="{{ route('admin.courses.index') }}" class="mt-1 block rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-brand-50 hover:text-brand-700">
+                                            Courses &amp; Bundles
+                                        </a>
                                         <a href="{{ route('admin.users.index') }}" class="mt-1 block rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-brand-50 hover:text-brand-700">
                                             Manage Students &amp; Admins
                                         </a>

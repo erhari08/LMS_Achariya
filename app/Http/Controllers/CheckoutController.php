@@ -209,8 +209,10 @@ class CheckoutController extends Controller
         $order = $result['order'];
         $amountText = $order->total_amount <= 0 ? 'Free (Coupon Redeemed)' : '$'.number_format($order->total_amount, 2)." via {$order->methodLabel()}";
 
+        $redirectRoute = $request->user()?->isAdmin() ? 'workspace.courses' : 'home';
+
         return redirect()
-            ->route('home')
+            ->route($redirectRoute)
             ->with('clear_cart', true)
             ->with('status', "Enrollment confirmed! Order {$order->order_number} ({$amountText}) unlocked: {$courseTitles}.");
     }

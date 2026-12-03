@@ -90,7 +90,7 @@ test('lesson upload and raw playback use the configured minio stream disk and re
             'slug' => 'demo-clip',
             'transcode_now' => '0',
         ])
-        ->assertRedirect('/home');
+        ->assertRedirect(route('workspace.videos'));
 
     $minioFiles = Storage::disk('minio')->files('videos');
     expect($minioFiles)->toHaveCount(1);
@@ -143,7 +143,7 @@ test('admin can attach minio video urls to courses and lessons and student playe
                         [
                             'title' => 'Lesson 1 via MinIO URL',
                             'duration' => '15m 00s',
-                            'video_url' => 'http://192.168.6.48:9000/lmsacharya/videos/unit-lesson-1.mp4',
+                            'video_url' => 'http://127.0.0.1:9000/lmsacharya/videos/unit-lesson-1.mp4',
                             'is_free_preview' => '1',
                         ],
                     ],
@@ -158,7 +158,7 @@ test('admin can attach minio video urls to courses and lessons and student playe
 
     $lesson = $course->units->first()?->lessons->first();
     expect($lesson)->not->toBeNull();
-    expect($lesson->video_url)->toBe('http://192.168.6.48:9000/lmsacharya/videos/unit-lesson-1.mp4');
+    expect($lesson->video_url)->toBe('http://127.0.0.1:9000/lmsacharya/videos/unit-lesson-1.mp4');
 
     $this->actingAs($admin)
         ->get(route('admin.courses.index'))
@@ -170,7 +170,7 @@ test('admin can attach minio video urls to courses and lessons and student playe
         ->get(route('admin.courses.edit', $course))
         ->assertOk()
         ->assertSee('http://127.0.0.1:9000/lmsacharya/videos/course-intro.mp4')
-        ->assertSee('http://192.168.6.48:9000/lmsacharya/videos/unit-lesson-1.mp4');
+        ->assertSee('http://127.0.0.1:9000/lmsacharya/videos/unit-lesson-1.mp4');
 
     // Simulate S3 driver for presigned redirect verification while keeping the faked MinIO disk instance.
     config(['filesystems.disks.minio.driver' => 's3']);
@@ -222,7 +222,7 @@ test('minio console shared download url decodes to inline presigned stream playb
 
     $innerPresigned = 'http://127.0.0.1:9000/lmsacharya/sample-10s-2160p.mp4?X-Amz-Algorithm=AWS4-HMAC-SHA256';
     $token = rtrim(strtr(base64_encode($innerPresigned), '+/', '-_'), '=');
-    $consoleShareUrl = 'http://192.168.6.48:9002/api/v2/download-shared-object/'.$token;
+    $consoleShareUrl = 'http://127.0.0.1:9000/api/v2/download-shared-object/'.$token;
 
     $streams = app(LessonStreamService::class);
 
@@ -240,4 +240,23 @@ test('minio console shared download url decodes to inline presigned stream playb
 
     expect($streams->findRawVideoPath('sample-10s-2160p'))->toBe('sample-10s-2160p.mp4');
     expect(collect($streams->listSourceVideos())->pluck('slug'))->toContain('sample-10s-2160p');
+});
+
+test('stream service degrades gracefully when minio endpoint is unreachable', function () {
+    config([
+        'filesystems.stream_disk' => 'minio',
+        'filesystems.disks.minio.endpoint' => 'http://127.0.0.1:59999',
+        'filesystems.disks.minio.bucket' => 'lmsacharya',
+    ]);
+    Storage::forgetDisk('minio');
+
+    $streams = app(LessonStreamService::class);
+
+    expect($streams->listPlayableLessons())->toBe([]);
+    expect($streams->hasStream('missing-lesson'))->toBeFalse();
+    expect($streams->findRawVideoPath('missing-lesson'))->toBeNull();
+    expect($streams->resolvePlayback('missing-lesson', null))->toBe([
+        'mode' => 'missing',
+        'streamUrl' => null,
+    ]);
 });

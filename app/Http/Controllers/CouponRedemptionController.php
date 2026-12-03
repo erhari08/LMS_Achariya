@@ -85,8 +85,10 @@ class CouponRedemptionController extends Controller
 
         $titles = implode(', ', array_column($result['courses'], 'title'));
 
+        $redirectRoute = $request->user()?->isAdmin() ? 'workspace.courses' : 'home';
+
         return redirect()
-            ->route('home')
+            ->route($redirectRoute)
             ->with('clear_cart', true)
             ->with('status', "Coupon [{$result['coupon']->code}] redeemed! You are now enrolled in \"{$titles}\" (Order {$result['order']->order_number}).");
     }

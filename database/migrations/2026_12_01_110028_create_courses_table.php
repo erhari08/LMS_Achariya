@@ -19,7 +19,7 @@ return new class extends Migration
             $table->string('category', 40)->default('web-ai')->index();
             $table->string('category_label', 80)->default('Web & AI Engineering');
             $table->string('level', 40)->default('Beginner');
-            $table->string('instructor', 120)->default('EduPulse Mentor');
+            $table->string('instructor', 120)->default('Acharya LMS Mentor');
             $table->string('instructor_role', 160)->default('Lead Instructor');
             $table->decimal('rating', 3, 1)->default(4.9);
             $table->unsignedInteger('reviews')->default(120);

@@ -40,6 +40,10 @@ Route::get('/redeem/intent', [LandingPurchaseController::class, 'redeemIntent'])
 Auth::routes();
 
 Route::get('/home', [HomeController::class, 'index'])->name('home');
+Route::get('/my-courses', [HomeController::class, 'courses'])->name('workspace.courses');
+Route::get('/redeem-coupon', [HomeController::class, 'redeem'])->name('workspace.redeem');
+Route::get('/videos', [HomeController::class, 'videos'])->name('workspace.videos');
+Route::get('/orders', [HomeController::class, 'orders'])->name('workspace.orders');
 
 Route::post('/coupons/validate', [CouponRedemptionController::class, 'validateCode'])->name('coupons.validate');
 Route::post('/coupons/redeem', [CouponRedemptionController::class, 'redeem'])
