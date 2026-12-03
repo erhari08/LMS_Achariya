@@ -494,7 +494,7 @@ class EnrollmentCheckoutService
      *
      * @param  array<int, string>  $courseIds
      * @param  array<string, mixed>  $paymentPayload
-     * @return array{order: Order, enrollments: array<int, Enrollment>, courses: array<int, array<string, mixed>>}
+     * @return array{order: Order, enrollments: array<int, Enrollment>, courses: array<int, array<string, mixed>>, bundle: ?CourseBundle}
      *
      * @throws ValidationException
      */
@@ -504,7 +504,24 @@ class EnrollmentCheckoutService
         string $paymentMethod,
         array $paymentPayload = [],
         ?string $couponCode = null,
+        ?int $bundleId = null,
     ): array {
+        $bundle = null;
+        if ($bundleId !== null) {
+            $bundle = CourseBundle::query()
+                ->where('id', $bundleId)
+                ->where('is_published', true)
+                ->first();
+
+            if ($bundle === null) {
+                throw ValidationException::withMessages([
+                    'bundle_id' => 'The selected course bundle is no longer available.',
+                ]);
+            }
+
+            $courseIds = $bundle->course_ids ?? [];
+        }
+
         $catalogCourses = LandingCatalog::coursesByIds($courseIds);
 
         if (count($catalogCourses) === 0) {
@@ -521,14 +538,16 @@ class EnrollmentCheckoutService
 
         if (count($coursesToEnroll) === 0) {
             throw ValidationException::withMessages([
-                'course_ids' => 'You are already enrolled in all selected courses.',
+                'course_ids' => $bundle !== null
+                    ? 'You are already enrolled in all courses in this bundle.'
+                    : 'You are already enrolled in all selected courses.',
             ]);
         }
 
         $normalizedCode = $couponCode !== null ? strtoupper(trim($couponCode)) : '';
 
-        return DB::transaction(function () use ($user, $coursesToEnroll, $paymentMethod, $paymentPayload, $normalizedCode): array {
-            $subtotal = $this->sumCoursePrices($coursesToEnroll);
+        return DB::transaction(function () use ($user, $bundle, $coursesToEnroll, $paymentMethod, $paymentPayload, $normalizedCode): array {
+            $subtotal = $bundle !== null ? (float) $bundle->bundle_price : $this->sumCoursePrices($coursesToEnroll);
             $discount = 0.0;
             $coupon = null;
 
@@ -547,7 +566,9 @@ class EnrollmentCheckoutService
                     ]);
                 }
 
-                $applicableSubtotal = $this->applicableSubtotal($coupon, $coursesToEnroll);
+                $applicableSubtotal = $bundle !== null
+                    ? $subtotal
+                    : $this->applicableSubtotal($coupon, $coursesToEnroll);
                 if ($applicableSubtotal <= 0) {
                     $scopedCourse = $coupon->course_id ? LandingCatalog::findCourse($coupon->course_id) : null;
                     $title = $scopedCourse['title'] ?? $coupon->course_id;
@@ -572,8 +593,11 @@ class EnrollmentCheckoutService
             $order = Order::query()->create([
                 'order_number' => $this->generateOrderNumber(),
                 'user_id' => $user->id,
+                'buyer_name' => $user->name,
+                'buyer_email' => $user->email,
                 'coupon_id' => $coupon?->id,
                 'coupon_code' => $coupon?->code,
+                'bundle_id' => $bundle?->id,
                 'payment_method' => $effectiveMethod,
                 'payment_status' => Order::STATUS_PAID,
                 'payment_reference' => $paymentReference,
@@ -619,6 +643,7 @@ class EnrollmentCheckoutService
                 'order' => $order,
                 'enrollments' => $enrollments,
                 'courses' => $coursesToEnroll,
+                'bundle' => $bundle,
             ];
         });
     }

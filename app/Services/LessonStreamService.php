@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
@@ -11,6 +14,8 @@ use ProtoneMedia\LaravelFFMpeg\HlsVariant;
 use ProtoneMedia\LaravelFFMpeg\Http\HlsPresentation;
 use ProtoneMedia\LaravelFFMpeg\Support\FFMpeg;
 use ProtoneMedia\LaravelFFMpeg\Support\Hls;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
 
 class LessonStreamService
@@ -268,27 +273,27 @@ class LessonStreamService
     /**
      * Generate a temporary signed URL for the protected HLS master playlist.
      */
-    public function signedPlaylistUrl(string $slug, int $minutes = 30): string
+    public function signedPlaylistUrl(string $slug, int $minutes = 30, string $routeName = 'lessons.stream.hls'): string
     {
-        return Hls::url('lessons.stream.hls', ['slug' => $slug], now()->addMinutes($minutes));
+        return Hls::url($routeName, ['slug' => $slug], now()->addMinutes($minutes));
     }
 
     /**
      * Generate a temporary signed URL for direct MP4 playback without transcoding.
      */
-    public function signedRawVideoUrl(string $slug, int $minutes = 60): string
+    public function signedRawVideoUrl(string $slug, int $minutes = 60, string $routeName = 'lessons.stream.raw'): string
     {
-        return URL::temporarySignedRoute('lessons.stream.raw', now()->addMinutes($minutes), ['slug' => $slug]);
+        return URL::temporarySignedRoute($routeName, now()->addMinutes($minutes), ['slug' => $slug]);
     }
 
     /**
      * Generate a temporary signed URL targeting an explicit object key on the stream disk.
      */
-    public function signedObjectStreamUrl(string $objectPath, int $minutes = 60): string
+    public function signedObjectStreamUrl(string $objectPath, int $minutes = 60, string $routeName = 'lessons.stream.raw'): string
     {
         $slug = Str::slug(pathinfo($objectPath, PATHINFO_FILENAME)) ?: 'minio-video';
 
-        return URL::temporarySignedRoute('lessons.stream.raw', now()->addMinutes($minutes), [
+        return URL::temporarySignedRoute($routeName, now()->addMinutes($minutes), [
             'slug' => $slug,
             'path' => $objectPath,
         ]);
@@ -299,8 +304,13 @@ class LessonStreamService
      *
      * @return array{mode: string, streamUrl: ?string}
      */
-    public function resolvePlayback(?string $videoSlug, ?string $videoUrl = null): array
-    {
+    public function resolvePlayback(
+        ?string $videoSlug,
+        ?string $videoUrl = null,
+        string $hlsRoute = 'lessons.stream.hls',
+        string $rawRoute = 'lessons.stream.raw',
+        bool $directExternalStreamUrl = false,
+    ): array {
         $trimmedUrl = is_string($videoUrl) ? trim($videoUrl) : '';
         if ($trimmedUrl !== '') {
             $objectKey = $this->extractStreamObjectKey($trimmedUrl);
@@ -309,9 +319,9 @@ class LessonStreamService
 
                 return [
                     'mode' => $isHls ? 'hls' : 'raw',
-                    'streamUrl' => $isHls && ! $this->isLocalStreamDisk()
+                    'streamUrl' => ($isHls || $directExternalStreamUrl) && ! $this->isLocalStreamDisk()
                         ? $this->temporaryRawVideoUrl($objectKey)
-                        : $this->signedObjectStreamUrl($objectKey),
+                        : $this->signedObjectStreamUrl($objectKey, routeName: $rawRoute),
                 ];
             }
 
@@ -330,14 +340,17 @@ class LessonStreamService
             if ($this->hasStream($trimmedSlug)) {
                 return [
                     'mode' => 'hls',
-                    'streamUrl' => $this->signedPlaylistUrl($trimmedSlug),
+                    'streamUrl' => $this->signedPlaylistUrl($trimmedSlug, routeName: $hlsRoute),
                 ];
             }
 
-            if ($this->findRawVideoPath($trimmedSlug) !== null) {
+            $rawPath = $this->findRawVideoPath($trimmedSlug);
+            if ($rawPath !== null) {
                 return [
                     'mode' => 'raw',
-                    'streamUrl' => $this->signedRawVideoUrl($trimmedSlug),
+                    'streamUrl' => $directExternalStreamUrl && ! $this->isLocalStreamDisk()
+                        ? $this->temporaryRawVideoUrl($rawPath)
+                        : $this->signedRawVideoUrl($trimmedSlug, routeName: $rawRoute),
                 ];
             }
         }
@@ -346,6 +359,119 @@ class LessonStreamService
             'mode' => 'missing',
             'streamUrl' => null,
         ];
+    }
+
+    /**
+     * Serve a signed raw lesson video file with HTTP byte-range support, or redirect to a presigned S3/MinIO URL.
+     */
+    public function streamRawResponse(Request $request, string $slug): BinaryFileResponse|StreamedResponse|RedirectResponse|Response
+    {
+        abort_unless($request->hasValidSignature(), 403);
+
+        $explicitPath = $request->query('path');
+        if (is_string($explicitPath) && trim($explicitPath) !== '') {
+            $relativePath = ltrim(str_replace('\\', '/', trim($explicitPath)), '/');
+            abort_if(
+                str_contains($relativePath, '..') || ! $this->disk()->exists($relativePath),
+                404,
+                'Lesson video not found.',
+            );
+        } else {
+            $relativePath = $this->findRawVideoPath($slug);
+            abort_unless($relativePath !== null, 404, 'Lesson video not found.');
+        }
+
+        if (! $this->isLocalStreamDisk()) {
+            return redirect()->away($this->temporaryRawVideoUrl($relativePath));
+        }
+
+        $absolutePath = $this->rawVideoAbsolutePath($relativePath);
+        $headers = [
+            'Content-Disposition' => 'inline; filename="'.basename($relativePath).'"',
+            'Cache-Control' => 'private, max-age=3600',
+        ];
+
+        if (is_readable($absolutePath)) {
+            return response()->file($absolutePath, $headers);
+        }
+
+        return $this->streamRangeResponse($request, $absolutePath, $relativePath, $headers);
+    }
+
+    /**
+     * Stream a video file with HTTP byte-range support when Windows ACLs make is_readable() return false.
+     *
+     * @param  array<string, string>  $baseHeaders
+     */
+    private function streamRangeResponse(
+        Request $request,
+        string $absolutePath,
+        string $relativePath,
+        array $baseHeaders,
+    ): StreamedResponse|Response {
+        $size = @filesize($absolutePath);
+        abort_if($size === false, 404, 'Lesson video could not be read.');
+
+        $extension = strtolower(pathinfo($relativePath, PATHINFO_EXTENSION));
+        $mimeType = self::VIDEO_MIME_TYPES[$extension] ?? 'application/octet-stream';
+
+        $start = 0;
+        $end = max(0, $size - 1);
+        $status = 200;
+        $rangeHeader = $request->header('Range');
+
+        $headers = array_merge($baseHeaders, [
+            'Content-Type' => $mimeType,
+            'Accept-Ranges' => 'bytes',
+        ]);
+
+        if (is_string($rangeHeader) && preg_match('/bytes=(\d*)-(\d*)/i', $rangeHeader, $matches)) {
+            if ($matches[1] === '' && $matches[2] !== '') {
+                $suffixLength = (int) $matches[2];
+                $start = max(0, $size - $suffixLength);
+            } else {
+                $start = (int) $matches[1];
+                if ($matches[2] !== '') {
+                    $end = min($end, (int) $matches[2]);
+                }
+            }
+
+            if ($start > $end || $start >= $size) {
+                return response('', 416, ['Content-Range' => "bytes */{$size}"]);
+            }
+
+            $status = 206;
+            $headers['Content-Range'] = "bytes {$start}-{$end}/{$size}";
+        }
+
+        $length = $size === 0 ? 0 : ($end - $start + 1);
+        $headers['Content-Length'] = (string) $length;
+
+        return response()->stream(function () use ($absolutePath, $start, $length): void {
+            $handle = @fopen($absolutePath, 'rb');
+            if ($handle === false) {
+                return;
+            }
+
+            try {
+                if ($start > 0) {
+                    fseek($handle, $start);
+                }
+
+                $remaining = $length;
+                while ($remaining > 0 && ! feof($handle)) {
+                    $chunk = fread($handle, min(65536, $remaining));
+                    if ($chunk === false || $chunk === '') {
+                        break;
+                    }
+                    echo $chunk;
+                    $remaining -= strlen($chunk);
+                    flush();
+                }
+            } finally {
+                fclose($handle);
+            }
+        }, $status, $headers);
     }
 
     /**
